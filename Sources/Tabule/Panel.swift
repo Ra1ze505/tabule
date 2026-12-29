@@ -10,17 +10,61 @@ struct Card {
 
 final class CardCanvas: NSView {
     override var isFlipped: Bool { true }
+    override var needsPanelToBecomeKey: Bool { false }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
     var cards = [Card]()
     var grid = Grid(sizes: [], screen: CGSize(width: 1440, height: 900))
     var selected = 0
     var offset: CGFloat = 0
     var solid = false
     var corner: CGFloat { min(48, grid.inset * 1.65) }
+    var onPick: ((_ index: Int, _ commit: Bool) -> Void)?
+    private var lastPointer: NSPoint?
+    private var ignoreEventsBefore: TimeInterval = 0
+    private var acceptsMomentum = false
 
     func select(_ index: Int) {
         selected = index
         offset = grid.scrollOffset(for: index, current: offset)
+        // Ignore queued events and any stationary pointer over the newly revealed row.
+        ignoreEventsBefore = ProcessInfo.processInfo.systemUptime
+        lastPointer = window?.mouseLocationOutsideOfEventStream
+        acceptsMomentum = false
         needsDisplay = true
+    }
+
+    override func mouseMoved(with event: NSEvent) {
+        guard event.timestamp >= ignoreEventsBefore, event.locationInWindow != lastPointer else { return }
+        pick(at: event.locationInWindow, commit: false)
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        guard event.timestamp >= ignoreEventsBefore else { return }
+        pick(at: event.locationInWindow, commit: true)
+    }
+
+    override func scrollWheel(with event: NSEvent) {
+        guard !cards.isEmpty, event.timestamp >= ignoreEventsBefore,
+              event.momentumPhase.isEmpty || acceptsMomentum else { return }
+        let delta = event.scrollingDeltaY * (event.hasPreciseScrollingDeltas ? 1 : 32)
+        let next = grid.clampedOffset(offset - delta)
+        guard next != offset else { return }
+        acceptsMomentum = true
+        offset = next
+        needsDisplay = true
+        pick(at: event.locationInWindow, commit: false)
+    }
+
+    private func pick(at location: NSPoint, commit: Bool) {
+        lastPointer = location
+        let point = convert(location, from: nil)
+        guard let index = grid.index(at: point, offset: offset), cards.indices.contains(index),
+              commit || index != selected else { return }
+        // Keep a partially visible card under the pointer. Only keyboard navigation reveals a full row.
+        selected = index
+        needsDisplay = true
+        onPick?(index, commit)
     }
 
     override func draw(_ dirtyRect: NSRect) {
@@ -115,7 +159,8 @@ final class SwitchPanel {
         window.backgroundColor = .clear
         window.hasShadow = true
         window.isReleasedWhenClosed = false
-        window.ignoresMouseEvents = true
+        window.becomesKeyOnlyIfNeeded = true
+        window.acceptsMouseMovedEvents = true
         window.animationBehavior = .none
         window.sharingType = .none
         backdrop.appearance = NSAppearance(named: .darkAqua)
@@ -127,6 +172,8 @@ final class SwitchPanel {
         window.contentView = backdrop
         backdrop.addSubview(canvas)
         canvas.autoresizingMask = [.width, .height]
+        canvas.addTrackingArea(NSTrackingArea(rect: .zero, options: [.inVisibleRect, .activeAlways, .mouseMoved],
+                                             owner: canvas, userInfo: nil))
     }
 
     func show(_ cards: [Card], index: Int, newSession: Bool) {

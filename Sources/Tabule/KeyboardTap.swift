@@ -32,6 +32,7 @@ final class KeyboardTap {
     var onIntent: ((Intent) -> Void)?
     var onRepeat: ((Direction) -> Bool)?
     var active: Bool { port.map { CGEvent.tapIsEnabled(tap: $0) } ?? false }
+    var switching: Bool { keyboard.switching }
 
     init(timing: @escaping () -> KeyRepeatTiming = { .system }) {
         self.timing = timing
@@ -113,10 +114,19 @@ final class KeyboardTap {
         }
     }
 
+    func commitSelection() {
+        guard switching else { return }
+        finishSelection(.commit)
+    }
+
     func cancelSelection() {
+        finishSelection(.cancel)
+    }
+
+    private func finishSelection(_ intent: Intent) {
         scheduleRepeat(nil)
         keyboard.finish()
-        onIntent?(.cancel)
+        onIntent?(intent)
     }
 
     func stop() {

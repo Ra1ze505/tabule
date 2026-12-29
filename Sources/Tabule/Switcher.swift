@@ -36,6 +36,12 @@ final class Switcher: NSObject {
         guard !enabled else { return true }
         tap.onIntent = { [weak self] in self?.handle($0) }
         tap.onRepeat = { [weak self] in self?.move($0, repeating: true) ?? false }
+        panel.canvas.onPick = { [weak self] index, commit in
+            // A keyboard commit or cancellation can still be queued on the main thread.
+            guard let self, tap.switching, session.indices.contains(index) else { return }
+            selected = index
+            if commit { tap.commitSelection() }
+        }
         observation.onChange = { [weak self] in self?.refresh() }
         previews.didUpdate = { [weak self] in self?.panel.update($0, image: $1) }
         guard tap.start() else { return false }

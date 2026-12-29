@@ -76,10 +76,19 @@ public struct Grid: Sendable {
         }
     }
 
+    public func index(at point: CGPoint, offset: CGFloat) -> Int? {
+        guard CGRect(origin: .zero, size: viewport).contains(point) else { return nil }
+        let contentPoint = CGPoint(x: point.x, y: point.y + offset)
+        return frames.firstIndex { $0.contains(contentPoint) }
+    }
+
+    public func clampedOffset(_ offset: CGFloat) -> CGFloat {
+        max(0, min(size.height - viewport.height, offset))
+    }
+
     public func scrollOffset(for index: Int, current: CGFloat) -> CGFloat {
         guard frames.indices.contains(index) else { return 0 }
         let rect = frames[index]
-        return max(0, min(size.height - viewport.height,
-                          min(rect.minY - inset, max(current, rect.maxY + inset - viewport.height))))
+        return clampedOffset(min(rect.minY - inset, max(current, rect.maxY + inset - viewport.height)))
     }
 }
