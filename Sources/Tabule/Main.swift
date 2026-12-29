@@ -1,6 +1,7 @@
 import AppKit
 import ServiceManagement
 import Sparkle
+import TabuleCore
 
 @main
 struct Tabule {
@@ -14,6 +15,7 @@ struct Tabule {
             instance.activate(options: [])
             return
         }
+        AppTheme.current.apply()
         let delegate = AppDelegate()
         app.delegate = delegate
         withExtendedLifetime(delegate) { app.run() }
@@ -93,11 +95,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             item.target = self
             return item
         }
+        func choices<Value: Equatable>(_ title: String, _ options: [(String, Value)],
+                                       current: Value, action: Selector) {
+            let submenu = NSMenu(title: title)
+            for (name, value) in options {
+                let item = submenu.addItem(withTitle: name, action: action, keyEquivalent: "")
+                item.target = self
+                item.representedObject = value
+                item.state = value == current ? .on : .off
+            }
+            add(title).submenu = submenu
+        }
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
         _ = add("Tabule \(version)  ·  " + (switcher.enabled ? "⌘ Tab" : "Off"))
         if !Spaces.supported { _ = add("Some windows on other desktops are unavailable") }
         if !capture || switcher.captureFailed { _ = add("Window previews unavailable") }
         if hasAltTab { _ = add("AltTab is running. Check its keyboard shortcut.") }
+        menu.addItem(.separator())
+        choices("Preview Size", PreviewSize.allCases.map { ($0.title, $0) },
+                current: switcher.previewSize, action: #selector(changePreviewSize(_:)))
+        choices("Theme", [("System", .system), ("Light", .light), ("Dark", .dark)],
+                current: AppTheme.current, action: #selector(changeTheme(_:)))
         menu.addItem(.separator())
         _ = add("Permissions and Shortcuts…", #selector(showSetup))
         _ = add(paused ? "Resume ⌘ Tab" : "Pause ⌘ Tab", #selector(togglePause))
@@ -112,6 +130,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         menu.addItem(.separator())
         _ = add("Quit Tabule", #selector(quit))
+    }
+
+    @objc private func changePreviewSize(_ item: NSMenuItem) {
+        guard let size = item.representedObject as? PreviewSize else { return }
+        switcher.previewSize = size
+    }
+
+    @objc private func changeTheme(_ item: NSMenuItem) {
+        guard let theme = item.representedObject as? AppTheme else { return }
+        AppTheme.current = theme
     }
 
     @objc private func showSetup() {

@@ -91,7 +91,7 @@ final class WelcomeWindow: NSWindow {
         } else if previewsFailed {
             note.stringValue = "Window previews are unavailable. Check Screen Recording in System Settings, then quit and reopen Tabule."
         } else {
-            note.stringValue = "Release ⌘ to switch to the selected window. To restore the macOS app switcher, pause Tabule from the menu bar."
+            note.stringValue = "Click a preview or release ⌘ to switch windows. Choose a preview size and theme from the Tabule menu in the menu bar."
         }
     }
 

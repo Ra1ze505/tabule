@@ -18,10 +18,10 @@ struct MouseTests {
         }
     }
 
-    private func testPanel() -> TestPanel {
+    private func testPanel(_ previewSize: PreviewSize = .large, count: Int = 40) -> TestPanel {
         _ = NSApplication.shared
         let size = CGSize(width: 800, height: 600)
-        let grid = Grid(sizes: Array(repeating: size, count: 40), screen: size)
+        let grid = Grid(sizes: Array(repeating: size, count: count), screen: size, previewSize: previewSize)
         let panel = TestPanel(contentRect: CGRect(origin: CGPoint(x: -1600, y: -900), size: grid.viewport),
                               styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
         panel.contentView = panel.canvas
@@ -108,18 +108,30 @@ struct MouseTests {
         #expect(clicks == [3])
     }
 
-    @Test func hoverAndClickOnClippedRowAfterKeyboardScroll() throws {
-        let panel = testPanel()
+    @Test(arguments: PreviewSize.allCases)
+    func hoverAndClickOnClippedRowAfterKeyboardScroll(_ size: PreviewSize) throws {
+        let panel = testPanel(size, count: 80)
         let canvas = panel.canvas
-        canvas.select(39)
+        let last = canvas.cards.count - 1
+        canvas.select(last)
+        #expect(canvas.offset > 0)
+        // Keyboard navigation aligns the rows. A trackpad can leave one partly visible.
+        let scroll = Scroll()
+        scroll.delta = canvas.grid.frames[0].height * 0.75
+        canvas.scrollWheel(with: scroll)
         let offset = canvas.offset
-        let index = try #require(canvas.grid.frames.firstIndex { $0.minY < offset && $0.midY > offset })
+        let top = offset + canvas.grid.inset
+        let index = try #require(canvas.grid.frames.firstIndex { $0.minY < top && $0.midY > top })
         let point = panel.center(index)
         var hovered: Int?
         var clicked: Int?
         canvas.onPick = { index, commit in
             if commit { clicked = index } else { hovered = index }
         }
+        let clipped = NSPoint(x: point.x, y: canvas.bounds.height - canvas.grid.inset + 2)
+        canvas.mouseMoved(with: mouse(.mouseMoved, at: clipped))
+        canvas.mouseDown(with: mouse(.leftMouseDown, at: clipped))
+        #expect(hovered == nil && clicked == nil && canvas.selected == last)
         canvas.mouseMoved(with: mouse(.mouseMoved, at: point))
         #expect(hovered == index && canvas.selected == index && canvas.offset == offset)
         canvas.mouseDown(with: mouse(.leftMouseDown, at: point))

@@ -104,7 +104,7 @@ final class CardCanvas: NSView {
         palette.surface.setFill()
         surface.fill()
         if grid.size.height > grid.viewport.height {
-            NSBezierPath(rect: bounds.insetBy(dx: 0, dy: grid.inset)).addClip()
+            NSBezierPath(rect: grid.visibleContent).addClip()
         }
         for (i, card) in cards.enumerated() {
             let frame = grid.frames[i].offsetBy(dx: 0, dy: -offset)

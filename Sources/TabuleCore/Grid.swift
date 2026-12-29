@@ -151,8 +151,13 @@ public struct Grid: Sendable {
         }
     }
 
+    /// Hit testing and drawing must clip scrolled rows at the same boundaries.
+    public var visibleContent: CGRect {
+        CGRect(origin: .zero, size: viewport).insetBy(dx: 0, dy: inset)
+    }
+
     public func index(at point: CGPoint, offset: CGFloat) -> Int? {
-        guard CGRect(origin: .zero, size: viewport).contains(point) else { return nil }
+        guard visibleContent.contains(point) else { return nil }
         let contentPoint = CGPoint(x: point.x, y: point.y + offset)
         return frames.firstIndex { $0.contains(contentPoint) }
     }
