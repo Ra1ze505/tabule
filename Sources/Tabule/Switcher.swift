@@ -10,9 +10,10 @@ final class Switcher: NSObject {
     private let panel = SwitchPanel()
     private var history = History()
     private var catalog = [WindowInfo]()
-    private var session = [WindowInfo]()
+    private var processes = [pid_t: NSRunningApplication]()
+    private var session: SwitchSession?
+    private var pendingQuits = PendingQuits()
     private var activeID: WindowKey?
-    private var selected = 0
     private var refreshTask: Task<Void, Never>?
     private var focusTask: Task<Void, Never>?
     private var needsRefresh = false
@@ -23,13 +24,17 @@ final class Switcher: NSObject {
     var enabled: Bool { tap.active }
     var captureFailed: Bool { previews.accessError }
 
-    static func applications() -> [pid_t: ApplicationInfo] {
-        var result = [pid_t: ApplicationInfo]()
+    private static func runningApplications() -> [pid_t: NSRunningApplication] {
+        var result = [pid_t: NSRunningApplication]()
         for app in NSWorkspace.shared.runningApplications where app.activationPolicy == .regular {
             if app.processIdentifier == getpid() || app.isTerminated { continue }
-            result[app.processIdentifier] = ApplicationInfo(name: app.localizedName ?? "", hidden: app.isHidden)
+            result[app.processIdentifier] = app
         }
         return result
+    }
+
+    static func applications(_ running: [pid_t: NSRunningApplication] = runningApplications()) -> [pid_t: ApplicationInfo] {
+        running.mapValues { ApplicationInfo(name: $0.localizedName ?? "", hidden: $0.isHidden) }
     }
 
     func start() -> Bool {
@@ -80,26 +85,37 @@ final class Switcher: NSObject {
         periodic = nil
         NSWorkspace.shared.notificationCenter.removeObserver(self)
         catalog.removeAll()
+        processes.removeAll()
+        pendingQuits = PendingQuits()
         initialCapture = true
     }
 
     @objc private func refresh() {
         guard enabled else { return }
         guard refreshTask == nil else { needsRefresh = true; return }
-        let apps = Self.applications()
+        let scanStarted = ContinuousClock.now
+        let running = Self.runningApplications()
+        let apps = Self.applications(running)
         let front = NSWorkspace.shared.frontmostApplication?.processIdentifier
         observation.watch(front)
         let currentEpoch = epoch
         refreshTask = Task { [weak self, server] in
             let snapshot = await server.snapshot(apps: apps, front: front)
             guard let self, currentEpoch == epoch, !Task.isCancelled else { return }
+            // Handle keys already received against the cards shown at key-down.
+            // Otherwise a disappearing window could redirect Q to its neighbor.
+            tap.deliverPendingIntents()
             refreshTask = nil
             let old = Set(catalog.map(\.id))
+            processes = running
+            let windows = pendingQuits.filter(snapshot.windows, scanStarted: scanStarted)
             activeID = snapshot.focused
-            catalog = history.ordered(snapshot.windows, active: snapshot.focused)
+            catalog = history.ordered(windows, active: activeID)
             let keys = Set(catalog.map(\.id))
             previews.trim(keys)
-            if session.isEmpty && !catalog.isEmpty && (initialCapture || !keys.isSubset(of: old)) {
+            if session != nil {
+                updateSession()
+            } else if !catalog.isEmpty && (initialCapture || !keys.isSubset(of: old)) {
                 initialCapture = false
                 previews.refresh(catalog.filter { !old.contains($0.id) || previews[$0.id] == nil })
             }
@@ -119,52 +135,64 @@ final class Switcher: NSObject {
         case .start(let reverse):
             guard enabled else { return }
             focusTask?.cancel()
-            if !session.isEmpty { dismiss() }
+            if session != nil { dismiss() }
             let front = NSWorkspace.shared.frontmostApplication?.processIdentifier
             if let front, front != activeID?.pid, let row = catalog.first(where: { $0.id.pid == front && $0.visible }) {
                 activeID = row.id
                 catalog = history.ordered(catalog, active: row.id)
             }
-            session = catalog
-            guard !session.isEmpty else { refresh(); return }
-            selected = reverse ? session.count - 1 : (session.first?.id == activeID ? 1 % session.count : 0)
+            guard !catalog.isEmpty else { refresh(); return }
+            session = SwitchSession(catalog, reverse: reverse, active: activeID)
             // A quick tap can commit directly without a one-frame flash.
             showTask = Task { [weak self] in
                 try? await Task.sleep(for: .milliseconds(50))
-                guard let self, !Task.isCancelled, !session.isEmpty else { return }
-                let cards = session.map {
-                    Card(info: $0, icon: NSRunningApplication(processIdentifier: $0.id.pid)?.icon,
-                         preview: previews[$0.id])
-                }
-                panel.show(cards, index: selected, newSession: true)
-                previews.refresh(session, selected: selected)
+                guard let self, !Task.isCancelled else { return }
+                showTask = nil
+                showPanel()
             }
         case .move(let direction):
             _ = move(direction)
         case .commit:
-            guard session.indices.contains(selected) else { return }
-            let target = session[selected].id
+            let target = session?.target
             dismiss()
-            activate(target)
+            if let target { activate(target) }
         case .cancel: dismiss()
+        case .act(.quit):
+            if let key = session?.target { quit(key) }
         case .act(let action):
-            guard session.indices.contains(selected) else { return }
-            let key = session[selected].id
+            let key = session?.target
             dismiss()
-            perform(action, key)
+            if let key { perform(action, key) }
+        }
+    }
+
+    private func updateSession() {
+        guard session?.update(catalog) == true, showTask == nil else { return }
+        showPanel()
+    }
+
+    private func showPanel() {
+        guard let session, !session.windows.isEmpty else { panel.hide(); return }
+        let old = Set(panel.canvas.cards.map { $0.info.id })
+        let cards = session.windows.map {
+            Card(info: $0, icon: processes[$0.id.pid]?.icon, preview: previews[$0.id])
+        }
+        panel.show(cards, index: session.selected, newSession: old.isEmpty)
+        if cards.contains(where: { !old.contains($0.info.id) }) {
+            previews.refresh(session.windows, selected: session.selected)
         }
     }
 
     /// False stops the repeat clock when the selection can no longer advance.
     private func move(_ direction: Direction, repeating: Bool = false) -> Bool {
-        guard !session.isEmpty else { return false }
+        guard let session, !session.windows.isEmpty else { return false }
         let grid = panel.canvas.cards.isEmpty ?
-            Grid(sizes: session.map(\.size), screen: NSScreen.main?.frame.size ?? CGSize(width: 1440, height: 900)) :
+            Grid(sizes: session.windows.map(\.size), screen: NSScreen.main?.frame.size ?? CGSize(width: 1440, height: 900)) :
             panel.canvas.grid
-        let next = grid.move(from: selected, direction, repeating: repeating)
-        guard next != selected else { return false }
-        selected = next
-        if !panel.canvas.cards.isEmpty { panel.canvas.select(selected) }
+        let next = grid.move(from: session.selected, direction, repeating: repeating)
+        guard next != session.selected else { return false }
+        self.session?.selected = next
+        if !panel.canvas.cards.isEmpty { panel.canvas.select(next) }
         return true
     }
 
@@ -172,11 +200,11 @@ final class Switcher: NSObject {
         showTask?.cancel()
         showTask = nil
         panel.hide()
-        session.removeAll()
+        session = nil
     }
 
     private func activate(_ key: WindowKey) {
-        guard let app = NSRunningApplication(processIdentifier: key.pid), !app.isTerminated else { refresh(); return }
+        guard let app = processes[key.pid], !app.isTerminated else { refresh(); return }
         history.focus(key)
         activeID = key
         catalog = history.ordered(catalog, active: key)
@@ -199,15 +227,27 @@ final class Switcher: NSObject {
         }
     }
 
+    private func quit(_ key: WindowKey) {
+        // Use the process from the scan that produced this card. Never look up
+        // a replacement by PID or fall back to the frontmost application.
+        let accepted = pendingQuits.request(key, in: catalog) { [processes] pid in
+            guard let app = processes[pid], !app.isTerminated, app.activationPolicy == .regular else { return false }
+            if let ownID = Bundle.main.bundleIdentifier, app.bundleIdentifier == ownID { return false }
+            return app.terminate()
+        }
+        guard accepted else { NSSound.beep(); refresh(); return }
+        catalog.removeAll { $0.id.pid == key.pid }
+        updateSession()
+        Task { [weak self, epoch] in
+            try? await Task.sleep(for: PendingQuits.gracePeriod)
+            guard let self, self.epoch == epoch else { return }
+            refresh()
+        }
+    }
+
     private func perform(_ action: WindowAction, _ key: WindowKey) {
         Task { [weak self, server] in
-            let success: Bool
-            if action == .quit {
-                success = NSRunningApplication(processIdentifier: key.pid)?.terminate() ?? false
-            } else {
-                success = await server.perform(action, on: key)
-            }
-            if !success { NSSound.beep() }
+            if !(await server.perform(action, on: key)) { NSSound.beep() }
             try? await Task.sleep(for: .milliseconds(180))
             self?.refresh()
         }

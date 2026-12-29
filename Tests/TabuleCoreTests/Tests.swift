@@ -98,13 +98,44 @@ struct KeyboardTests {
         #expect(kb.repeatDirection == nil)
     }
 
-    @Test(arguments: [UInt16(53), 36, 12, 13, 46, 8])
+    @Test(arguments: [UInt16(53), 36, 13, 46, 8])
     func endingSessionStopsRepeat(_ code: UInt16) {
         var kb = Keyboard()
         _ = kb.handle(KeyInput(48, .down))
         _ = kb.handle(KeyInput(code, .down))
         #expect(!kb.switching)
         #expect(kb.repeatDirection == nil)
+    }
+
+    @Test func quitKeepsSwitchingUntilCommandRelease() {
+        var kb = Keyboard()
+        _ = kb.handle(KeyInput(48, .down))
+        #expect(kb.handle(KeyInput(12, .down)) == KeyResult(true, [.act(.quit)]))
+        #expect(kb.switching)
+        #expect(kb.repeatDirection == nil)
+        #expect(kb.handle(KeyInput(48, .up)) == KeyResult(true))
+        #expect(kb.handle(KeyInput(12, .down, repeated: true)) == KeyResult(true))
+        #expect(kb.handle(KeyInput(12, .down)) == KeyResult(true))
+        #expect(kb.handle(KeyInput(12, .up)) == KeyResult(true))
+        #expect(kb.handle(KeyInput(48, .down)) == KeyResult(true, [.move(.next)]))
+        #expect(kb.handle(KeyInput(48, .up)) == KeyResult(true))
+        #expect(kb.handle(KeyInput(56, .flags, shift: true)).intents == [.move(.previous)])
+        #expect(kb.handle(KeyInput(56, .flags)).intents.isEmpty)
+        #expect(kb.handle(KeyInput(12, .down)) == KeyResult(true, [.act(.quit)]))
+        #expect(kb.handle(KeyInput(55, .flags, command: false)) == KeyResult(false, [.commit]))
+        #expect(!kb.switching)
+        #expect(kb.handle(KeyInput(12, .down, command: false, repeated: true)) == KeyResult(true))
+        #expect(kb.handle(KeyInput(12, .up, command: false)) == KeyResult(true))
+        #expect(kb.handle(KeyInput(12, .down)) == KeyResult(false))
+    }
+
+    @Test func escapeAfterQuitCancelsWithoutCommitting() {
+        var kb = Keyboard()
+        _ = kb.handle(KeyInput(48, .down))
+        _ = kb.handle(KeyInput(12, .down))
+        #expect(kb.handle(KeyInput(53, .down)) == KeyResult(true, [.cancel]))
+        #expect(!kb.switching)
+        #expect(kb.handle(KeyInput(55, .flags, command: false)).intents.isEmpty)
     }
 
     @Test func reverseStartAndCancel() {

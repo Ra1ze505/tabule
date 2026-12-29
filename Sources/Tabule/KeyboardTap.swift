@@ -27,6 +27,7 @@ final class KeyboardTap {
     private var port: CFMachPort?
     private var source: CFRunLoopSource?
     private var keyboard = Keyboard()
+    private var pendingIntents = [Intent]()
     private var repeatTask: Task<Void, Never>?
     private let timing: () -> KeyRepeatTiming
     var onIntent: ((Intent) -> Void)?
@@ -84,11 +85,20 @@ final class KeyboardTap {
             (input.code == 48 && input.phase == .down && !input.repeated && keyboard.switching) {
             scheduleRepeat(keyboard.repeatDirection)
         }
-        for intent in result.intents {
+        if !result.intents.isEmpty {
             // Never wait on window enumeration or screen capture in the event callback.
-            DispatchQueue.main.async { [weak self] in self?.onIntent?(intent) }
+            if pendingIntents.isEmpty {
+                DispatchQueue.main.async { [weak self] in self?.deliverPendingIntents() }
+            }
+            pendingIntents.append(contentsOf: result.intents)
         }
         return result.consume
+    }
+
+    func deliverPendingIntents() {
+        let intents = pendingIntents
+        pendingIntents.removeAll()
+        for intent in intents { onIntent?(intent) }
     }
 
     private func scheduleRepeat(_ direction: Direction?) {
@@ -125,12 +135,14 @@ final class KeyboardTap {
 
     private func finishSelection(_ intent: Intent) {
         scheduleRepeat(nil)
+        pendingIntents.removeAll()
         keyboard.finish()
         onIntent?(intent)
     }
 
     func stop() {
         scheduleRepeat(nil)
+        pendingIntents.removeAll()
         if let source { CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes) }
         if let port { CFMachPortInvalidate(port) }
         port = nil

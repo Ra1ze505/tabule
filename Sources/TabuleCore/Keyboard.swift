@@ -85,6 +85,10 @@ public struct Keyboard {
             return KeyResult(false)
         }
 
+        // A held Q must never quit the card that replaces the original target.
+        if switching && key.code == 12 && swallowed.contains(key.code) {
+            return KeyResult(true)
+        }
         if key.repeated && key.code == 48 {
             return KeyResult(switching || swallowed.contains(key.code))
         }
@@ -130,9 +134,9 @@ public struct Keyboard {
             finish()
             return KeyResult(false, [.cancel])
         }
-        if case .act = intent {
+        if case .act(let action) = intent {
             if key.repeated { return KeyResult(true) }
-            finish()
+            if action != .quit { finish() }
         }
         if intent == .cancel || intent == .commit { finish() }
         swallowed.insert(key.code)
