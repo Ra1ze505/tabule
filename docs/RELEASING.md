@@ -30,7 +30,29 @@ The maintainer stores the Ed25519 update key in Keychain under `app.tabule.switc
 
 Keep a secure backup of the private key outside the repository. Losing it may prevent installed copies from accepting updates. Follow the [Sparkle documentation](https://sparkle-project.org/documentation/) for key rotation. Forks that distribute updates need their own key, repository and feed.
 
-The GitHub workflow uses ad hoc signing and has no Apple signing certificate. To notarize a build on a Mac with a Developer ID Application certificate, set `CODE_SIGN_IDENTITY` to the signing identity and `NOTARY_PROFILE` to the saved `notarytool` profile name. The build script signs nested components, submits the app to Apple, and staples the notarization ticket before packaging.
+### Application signing in GitHub Actions
+
+The Release workflow signs the app and nested Sparkle components with one persistent self-signed identity. Store the base64-encoded PKCS#12 file in the Actions secret `TABULE_SIGNING_P12_BASE64` and its password in `TABULE_SIGNING_PASSWORD`. Keep an encrypted backup. Only the app signing step receives these secrets. The workflow checks the signing tool against a pinned digest before that step. The app signing files are temporary and stay outside the workspace.
+
+The workflow pins the public certificate fingerprint in `TABULE_CERT_SHA256`. It checks both architectures in the app and the unpacked ZIP before building the DMG. Missing credentials or an unexpected signer stop publication. Keep the same certificate and bundle identifier across releases. Changing either may require users to grant access again.
+
+Ordinary CI uses ad hoc signing without release secrets. For local Apple notarization, use a Developer ID Application certificate in `CODE_SIGN_IDENTITY` and a saved `notarytool` profile in `NOTARY_PROFILE` instead of the self-signing variables.
+
+### Test a stable self-signed identity locally
+
+Ad hoc signatures identify a specific build. macOS can keep showing the previous build’s privacy switches as enabled even when the new executable has no access. A self-signed build can keep the same [designated requirement](https://developer.apple.com/documentation/technotes/tn3127-inside-code-signing-requirements/) across versions. It still lacks Apple notarization.
+
+Run `./scripts/install-rcodesign.sh` to install [rcodesign 0.29.0](https://github.com/indygreg/apple-platform-rs/releases/tag/apple-codesign/0.29.0) in `.build/sign-tools`. Add that directory to your PATH. Set all three variables for both `build.sh` and `verify-bundle.sh`.
+
+| Variable | Value |
+| --- | --- |
+| `TABULE_SIGNING_P12` | Path to an encrypted PKCS#12 file with the signing certificate and private key |
+| `TABULE_SIGNING_PASSWORD_FILE` | Path to a temporary owner-only file containing its password |
+| `TABULE_CERT_SHA256` | Pinned SHA-256 fingerprint of the original DER certificate, 64 hex digits without separators |
+
+Keep the key and password outside the repository. Delete the temporary password file after signing. The build signs nested components and checks the certificate fingerprint and designated requirement for both architectures. Partial configuration or a different identity stops the build. Keep the Sparkle signing key separate.
+
+Test two distinct builds through Sparkle on a clean Mac without installing or trusting the certificate. Grant Accessibility and Screen Recording to the first build only. After the update, check the app’s actual permission status and repeat after a normal relaunch. Record any Gatekeeper prompts separately. When migrating from an ad hoc build, users may need to grant both permissions once more. If a switch is on but access is still denied after a restart, remove that entry with **−** and add Tabule from Applications with **+**.
 
 ## Verify locally without publishing
 

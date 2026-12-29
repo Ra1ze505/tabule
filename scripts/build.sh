@@ -40,19 +40,29 @@ iconutil --convert icns "$stage/Tabule.iconset" --output "$contents/Resources/Ta
 plutil -lint "$contents/Info.plist"
 
 identity="${CODE_SIGN_IDENTITY:--}"
-if [[ "$identity" == "-" ]]; then
-    signing=(--timestamp=none)
+if [[ -n "${TABULE_SIGNING_P12:-}${TABULE_SIGNING_PASSWORD_FILE:-}${TABULE_CERT_SHA256:-}" ]]; then
+    : "${TABULE_SIGNING_P12:?Expected a PKCS#12 file}"
+    : "${TABULE_SIGNING_PASSWORD_FILE:?Expected a password file}"
+    : "${TABULE_CERT_SHA256:?Expected the SHA-256 fingerprint of the signing certificate}"
+    [[ "$identity" == "-" && -z "${NOTARY_PROFILE:-}" ]] || {
+        echo "Choose either self-signing or an Apple signing identity" >&2
+        exit 1
+    }
+    rcodesign sign --p12-file "$TABULE_SIGNING_P12" \
+        --p12-password-file "$TABULE_SIGNING_PASSWORD_FILE" --timestamp-url none "$bundle"
+    ./scripts/verify-certificate.sh "$bundle"
 else
-    signing=(--options runtime --timestamp)
+    if [[ "$identity" == "-" ]]; then
+        signing=(--timestamp=none)
+    else
+        signing=(--options runtime --timestamp)
+    fi
+    # Sign from inside out so library validation and Sparkle's helpers use the same team.
+    version="$framework/Versions/B"
+    for helper in "$version"/XPCServices/*.xpc "$version"/Autoupdate "$version"/Updater.app "$framework" "$bundle"; do
+        codesign --force --sign "$identity" "${signing[@]}" "$helper"
+    done
 fi
-sign_component() {
-    codesign --force --sign "$identity" "${signing[@]}" "$1"
-}
-# Sign from inside out so library validation and Sparkle's helpers use the same team.
-version="$framework/Versions/B"
-for helper in "$version"/XPCServices/*.xpc "$version"/Autoupdate "$version"/Updater.app "$framework" "$bundle"; do
-    sign_component "$helper"
-done
 codesign --verify --deep --strict --verbose=2 "$bundle"
 
 if [[ -n "${NOTARY_PROFILE:-}" ]]; then

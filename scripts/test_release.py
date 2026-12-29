@@ -1,4 +1,5 @@
 import os
+import subprocess
 import unittest
 from unittest.mock import patch
 from xml.etree import ElementTree as ET
@@ -40,6 +41,16 @@ class ReleaseTests(unittest.TestCase):
         with patch.dict(os.environ, {"GITHUB_ACTIONS": "true", "SPARKLE_PRIVATE_KEY": ""}):
             with self.assertRaisesRegex(ValueError, "Missing SPARKLE_PRIVATE_KEY"):
                 release.sign_tool("-p", "unused")
+
+    def test_release_cannot_fall_back_to_ad_hoc_signing(self):
+        variables = ["TABULE_SIGNING_P12_BASE64", "TABULE_SIGNING_PASSWORD", "TABULE_CERT_SHA256"]
+        for missing in variables:
+            with self.subTest(missing=missing):
+                env = {name: "placeholder" for name in variables if name != missing}
+                result = subprocess.run([release.ROOT / "scripts/sign-release.sh"], env=env,
+                                        text=True, capture_output=True)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(missing, result.stderr)
 
 
 if __name__ == "__main__":

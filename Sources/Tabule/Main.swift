@@ -29,9 +29,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private lazy var status = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     private lazy var setup = WelcomeWindow()
     private var timer: Timer?
-    private var capture = false
+    private var screen: PermissionState = .request
     private var paused = false
-    private var hasAX = false
+    private var accessibility: PermissionState = .request
     private var tapFailed = false
     private var hasAltTab: Bool {
         !NSRunningApplication.runningApplications(withBundleIdentifier: "com.lwouis.alt-tab-macos").isEmpty
@@ -52,7 +52,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         setup.onContinue = { [weak self] in self?.resume() }
         setup.onLogin = { [weak self] in self?.toggleLogin() }
         sync()
-        if !hasAX || !capture || tapFailed || (hasAltTab && !UserDefaults.standard.bool(forKey: "sawConflict")) {
+        if accessibility != .allowed || screen != .allowed || tapFailed || (hasAltTab && !UserDefaults.standard.bool(forKey: "sawConflict")) {
             showSetup()
         }
         timer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
@@ -71,19 +71,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         switcher.stop()
     }
 
+    func applicationDidBecomeActive(_ notification: Notification) {
+        if setup.isVisible { sync() }
+    }
+
     private func sync() {
-        hasAX = AXIsProcessTrusted()
-        if !hasAX || paused {
+        accessibility.refresh(granted: AXIsProcessTrusted())
+        if accessibility != .allowed || paused {
             if switcher.enabled { switcher.stop() }
             tapFailed = false
         } else if !switcher.enabled {
             tapFailed = !switcher.start()
         }
         let granted = CGPreflightScreenCaptureAccess()
-        if granted != capture { capture = granted; switcher.screenAccessChanged(granted) }
+        if granted != (screen == .allowed) { switcher.screenAccessChanged(granted) }
+        screen.refresh(granted: granted)
         status.button?.appearsDisabled = !switcher.enabled
         if setup.isVisible {
-            setup.update(ax: hasAX, screen: capture, active: switcher.enabled,
+            setup.update(ax: accessibility, screen: screen, active: switcher.enabled,
                          conflict: hasAltTab, failure: tapFailed, previewsFailed: switcher.captureFailed)
         }
     }
@@ -109,7 +114,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
         _ = add("Tabule \(version)  ·  " + (switcher.enabled ? "⌘ Tab" : "Off"))
         if !Spaces.supported { _ = add("Some windows on other desktops are unavailable") }
-        if !capture || switcher.captureFailed { _ = add("Window previews unavailable") }
+        if screen != .allowed || switcher.captureFailed { _ = add("Window previews unavailable") }
         if hasAltTab { _ = add("AltTab is running. Check its keyboard shortcut.") }
         menu.addItem(.separator())
         choices("Preview Size", PreviewSize.allCases.map { ($0.title, $0) },
@@ -164,12 +169,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func requestAX() {
-        _ = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
-        openPrivacy("Accessibility")
+        switch accessibility.action(granted: AXIsProcessTrusted()) {
+        case .prompt:
+            _ = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
+        case .openSettings:
+            openPrivacy("Accessibility")
+        case .none: break
+        }
+        sync()
     }
 
     private func requestScreen() {
-        if !CGRequestScreenCaptureAccess() { openPrivacy("ScreenCapture") }
+        switch screen.action(granted: CGPreflightScreenCaptureAccess()) {
+        case .prompt:
+            _ = CGRequestScreenCaptureAccess()
+        case .openSettings:
+            openPrivacy("ScreenCapture")
+        case .none: break
+        }
         sync()
     }
 

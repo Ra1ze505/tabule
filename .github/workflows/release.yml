@@ -45,10 +45,18 @@ jobs:
           python3 scripts/release.py preflight --tag "$TAG"
       - name: Test
         run: ./scripts/test.sh
-      - name: Build and verify both architectures
+      - name: Stage the universal app and verify the signing tool
         run: |
           ./scripts/build.sh
-          ./scripts/verify-bundle.sh dist
+          ./scripts/install-rcodesign.sh
+          echo 'TABULE_CERT_SHA256=7fb0fadea2f0c8fcdff156571f12462680ae65a0e0df2d1d56d2d3f9731af15c' >> "$GITHUB_ENV"
+      - name: Sign Tabule with its persistent certificate
+        env:
+          TABULE_SIGNING_P12_BASE64: ${{ secrets.TABULE_SIGNING_P12_BASE64 }}
+          TABULE_SIGNING_PASSWORD: ${{ secrets.TABULE_SIGNING_PASSWORD }}
+        run: ./scripts/sign-release.sh dist
+      - name: Verify the update ZIP and both signing identities
+        run: ./scripts/verify-bundle.sh dist
       - name: Build and verify Finder installer
         run: ./scripts/build-dmg.sh dist
       - name: Sign and validate the update

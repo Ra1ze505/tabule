@@ -10,6 +10,7 @@ plist="$app/Contents/Info.plist"
 main="$app/Contents/MacOS/Tabule"
 framework="$app/Contents/Frameworks/Sparkle.framework"
 codesign --verify --deep --strict "$app"
+if [[ -n "${TABULE_CERT_SHA256:-}" ]]; then ./scripts/verify-certificate.sh "$app"; fi
 for binary in "$main" "$framework/Sparkle"; do
     lipo "$binary" -verify_arch arm64 x86_64
 done

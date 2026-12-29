@@ -1,6 +1,33 @@
 import AppKit
 import ServiceManagement
 
+// macOS may stop showing prompts after the first request. Recheck the
+// running process even if System Settings still lists an older build.
+enum PermissionState {
+    case request, settings, allowed
+    enum Action { case prompt, openSettings, none }
+
+    mutating func refresh(granted: Bool) {
+        if granted { self = .allowed }
+        else if self == .allowed { self = .settings }
+    }
+
+    mutating func action(granted: Bool) -> Action {
+        guard !granted else { return .none }
+        guard self == .request else { return .openSettings }
+        self = .settings
+        return .prompt
+    }
+
+    var title: String {
+        switch self {
+        case .request: "Allow…"
+        case .settings: "Settings…"
+        case .allowed: "✓ Allowed"
+        }
+    }
+}
+
 final class WelcomeWindow: NSWindow {
     var onAccessibility: (() -> Void)?
     var onScreen: (() -> Void)?
@@ -73,21 +100,23 @@ final class WelcomeWindow: NSWindow {
         contentView.addSubview(finish)
     }
 
-    func update(ax trusted: Bool, screen granted: Bool, active: Bool, conflict: Bool, failure: Bool,
+    func update(ax accessibility: PermissionState, screen: PermissionState, active: Bool, conflict: Bool, failure: Bool,
                 previewsFailed: Bool, loginEnabled: Bool = SMAppService.mainApp.status == .enabled) {
-        for (button, ok) in [(ax, trusted), (screenButton, granted)] {
-            button.title = ok ? "✓ Allowed" : "Allow…"
-            button.isEnabled = !ok
+        for (button, state) in [(ax, accessibility), (screenButton, screen)] {
+            button.title = state.title
+            button.isEnabled = state != .allowed
         }
         login.state = loginEnabled ? .on : .off
-        finish.isEnabled = trusted
+        finish.isEnabled = accessibility == .allowed
         finish.title = failure ? "Try Again" : (active ? "Done" : "Enable ⌘ Tab")
         if failure {
             note.stringValue = "Tabule couldn’t enable ⌘ Tab. Check Accessibility in System Settings, then quit and reopen Tabule."
+        } else if accessibility == .settings || screen == .settings {
+            note.stringValue = "Click Settings… and turn on Tabule. If it’s already on, remove Tabule with −, then use + to add it back from Applications. Quit and reopen Tabule."
+        } else if accessibility != .allowed || screen != .allowed {
+            note.stringValue = "Click Allow… for each permission and follow the macOS prompts. Quit and reopen Tabule if macOS asks you to."
         } else if conflict {
             note.stringValue = "AltTab is running. If it also uses ⌘ Tab, quit AltTab or change its shortcut."
-        } else if !trusted || !granted {
-            note.stringValue = "Click Allow to open System Settings, then turn on Tabule. If previews don’t appear, quit and reopen Tabule."
         } else if previewsFailed {
             note.stringValue = "Window previews are unavailable. Check Screen Recording in System Settings, then quit and reopen Tabule."
         } else {

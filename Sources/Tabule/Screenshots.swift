@@ -35,7 +35,7 @@ extension Diagnostics {
             return
         }
         let setup = WelcomeWindow(appIcon: icon)
-        setup.update(ax: false, screen: false, active: false, conflict: false,
+        setup.update(ax: .request, screen: .request, active: false, conflict: false,
                      failure: false, previewsFailed: false, loginEnabled: false)
         setup.layoutIfNeeded()
         save(setup.contentView!.superview!, as: "setup", cornerRadius: 22)
