@@ -9,6 +9,21 @@ struct SwitchSessionTests {
         WindowInfo(id: WindowKey(pid, number), title: "Document", size: CGSize(width: 800, height: 600))
     }
 
+    @Test func pointerSelectionTracksIdentityAcrossQuit() {
+        let a = window(1_000_001, 1), b = window(1_000_002, 2)
+        let otherB = window(b.id.pid, 3), c = window(1_000_003, 4)
+        var session = SwitchSession([a, b, otherB, c], reverse: false, active: a.id)
+        let clicked = session.windows[3].id
+        _ = session.update([a, c])
+        let gone = session.select(b.id)
+        #expect(gone == nil)
+        #expect(session.target == c.id)
+        _ = session.select(a.id)
+        let index = session.select(clicked)
+        #expect(index == 1)
+        #expect(session.target == clicked)
+    }
+
     @Test @MainActor func queuedQuitPrecedesRefreshAndIsDeliveredOnlyOnce() async {
         let a = window(1_000_001, 1), b = window(1_000_002, 2), c = window(1_000_003, 3)
         let tap = KeyboardTap()

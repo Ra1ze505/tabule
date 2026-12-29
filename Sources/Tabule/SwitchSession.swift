@@ -14,6 +14,12 @@ struct SwitchSession {
         windows.indices.contains(selected) ? windows[selected].id : nil
     }
 
+    mutating func select(_ id: WindowKey) -> Int? {
+        guard let index = windows.firstIndex(where: { $0.id == id }) else { return nil }
+        selected = index
+        return index
+    }
+
     /// Keep surviving cards in place even when quitting changes the frontmost app.
     /// If the selection disappears, prefer its next surviving neighbor, then the previous one.
     mutating func update(_ catalog: [WindowInfo]) -> Bool {

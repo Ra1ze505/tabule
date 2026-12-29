@@ -42,10 +42,17 @@ final class Switcher: NSObject {
         tap.onIntent = { [weak self] in self?.handle($0) }
         tap.onRepeat = { [weak self] in self?.move($0, repeating: true) ?? false }
         panel.canvas.onPick = { [weak self] index, commit in
-            // A keyboard commit or cancellation can still be queued on the main thread.
-            guard let self, tap.switching, session.indices.contains(index) else { return }
-            selected = index
-            if commit { tap.commitSelection() }
+            guard let self, tap.switching, panel.canvas.cards.indices.contains(index) else { return }
+            // A preceding Q may remove several cards. Resolve the click by window ID
+            // after handling those keys so neither action can target the wrong app.
+            let id = panel.canvas.cards[index].info.id
+            tap.deliverPendingIntents()
+            guard let picked = session?.select(id) else { return }
+            if commit {
+                tap.commitSelection()
+            } else if panel.canvas.selected != picked {
+                panel.canvas.select(picked)
+            }
         }
         observation.onChange = { [weak self] in self?.refresh() }
         previews.didUpdate = { [weak self] in self?.panel.update($0, image: $1) }
