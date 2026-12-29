@@ -186,21 +186,84 @@ struct GridTests {
         let widths = [219, 312, 288, 169, 156, 155, 190, 153, 156, 190, 190]
         let grid = Grid(sizes: widths.map { CGSize(width: $0, height: 196) },
                         screen: CGSize(width: 1792, height: 1120))
-        #expect(grid.rows == [0..<7, 7..<11])
-        #expect(grid.previewHeight == 196)
+        #expect(grid.resolvedSize == .large)
+        #expect(grid.rows == [0..<6, 6..<11])
+        if #available(macOS 26, *) {
+            #expect(grid.previewHeight == 221)
+        } else {
+            #expect(grid.previewHeight == 228)
+        }
         #expect(grid.frames[0].width == 243)
         #expect(grid.move(from: 0, .previous) == 10)
         #expect(grid.move(from: 10, .next) == 0)
-        #expect(grid.move(from: 0, .down) == 7)
-        #expect(grid.move(from: 6, .up) == 10)
-        #expect(abs(grid.frames[7].minX - (grid.size.width - grid.frames[10].maxX)) <= 1)
+        #expect(grid.move(from: 0, .down) == 6)
+        #expect(grid.move(from: 5, .up) == 10)
+        #expect(abs(grid.frames[6].minX - (grid.size.width - grid.frames[10].maxX)) <= 1)
     }
 
-    @Test(arguments: [1, 2, 8, 24, 90, 250])
-    func crowded(_ count: Int) {
+    @Test func fixedSizesKeepTheirDensityWhenScrolling() {
+        let windows = Array(repeating: CGSize(width: 1280, height: 800), count: 100)
+        for screen in [CGSize(width: 1440, height: 900), CGSize(width: 900, height: 1440)] {
+            var previous: CGFloat = 0
+            for (size, rows) in [(PreviewSize.small, 5), (.medium, 4), (.large, 3)] {
+                let grid = Grid(sizes: windows, screen: screen, previewSize: size)
+                let single = Grid(sizes: [windows[0]], screen: screen, previewSize: size)
+                #expect(grid.resolvedSize == size)
+                #expect(grid.previewHeight > previous)
+                #expect(grid.previewHeight == single.previewHeight)
+                #expect(grid.frames[0].size == single.frames[0].size)
+                #expect(grid.viewport.height <= screen.height * 0.8)
+                #expect(grid.size.height > grid.viewport.height)
+                let visibleRows = rows + (screen.height > screen.width ? 3 : 0)
+                let last = grid.rows[visibleRows - 1].lowerBound
+                #expect(grid.frames[last].maxY + grid.inset == grid.viewport.height)
+                #expect(grid.scrollOffset(for: last, current: 0) == 0)
+                let next = grid.move(from: last, .down)
+                #expect(grid.rows[visibleRows].contains(next))
+                let offset = grid.scrollOffset(for: next, current: 0)
+                #expect(offset == grid.frames[grid.rows[1].lowerBound].minY - grid.inset)
+                #expect(grid.scrollOffset(for: 0, current: offset) == 0)
+                previous = grid.previewHeight
+            }
+        }
+    }
+
+    @Test func automaticSizeUsesActualRowBreaks() {
+        let screen = CGSize(width: 1440, height: 900)
+        let wide = CGSize(width: 1920, height: 1080)
+        for (count, expected) in [(9, PreviewSize.large), (10, .medium), (20, .medium),
+                                  (21, .small), (30, .small), (31, .small)] {
+            let windows = Array(repeating: wide, count: count)
+            let grid = Grid(sizes: windows, screen: screen, previewSize: .auto)
+            let fixed = Grid(sizes: windows, screen: screen, previewSize: expected)
+            #expect(grid.resolvedSize == expected)
+            #expect(grid.frames == fixed.frames)
+            #expect((grid.size.height > grid.viewport.height) == (count > 30))
+        }
+        let narrow = Array(repeating: CGSize(width: 400, height: 1000), count: 10)
+        #expect(Grid(sizes: narrow, screen: screen, previewSize: .auto).resolvedSize == .large)
+    }
+
+    @Test func physicalWidthAndDisplayFallback() {
+        let screen = CGSize(width: 3440, height: 1440)
+        let windows = Array(repeating: CGSize(width: 100, height: 1600), count: 30)
+        let normal = Grid(sizes: windows, screen: screen)
+        let large = Grid(sizes: windows, screen: screen, physicalSize: CGSize(width: 800, height: 335))
+        let tv = Grid(sizes: windows, screen: screen, physicalSize: CGSize(width: 1800, height: 754))
+        #expect(normal.size.width <= screen.width * 0.9)
+        #expect(large.size.width <= screen.width * 0.75)
+        #expect(tv.size.width <= screen.width * 0.45)
+        #expect(normal.size.width > large.size.width && large.size.width > tv.size.width)
+        for invalid in [CGSize.zero, CGSize(width: 1000, height: 1000)] {
+            #expect(Grid(sizes: windows, screen: screen, physicalSize: invalid).frames == normal.frames)
+        }
+    }
+
+    @Test(arguments: [1, 2, 8, 24, 90, 250], PreviewSize.allCases)
+    func crowded(_ count: Int, _ previewSize: PreviewSize) {
         let sizes = (0..<count).map { CGSize(width: ($0 % 12) * 125 + 50, height: 600) }
         let screen = CGSize(width: 1280, height: 800)
-        let grid = Grid(sizes: sizes, screen: screen)
+        let grid = Grid(sizes: sizes, screen: screen, previewSize: previewSize)
         #expect(grid.viewport.width <= screen.width && grid.viewport.height <= screen.height)
         #expect(grid.frames.count == count)
         #expect(grid.move(from: 0, .previous, repeating: true) == 0)

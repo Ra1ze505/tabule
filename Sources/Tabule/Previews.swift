@@ -26,7 +26,22 @@ final class Previews {
         cache.removeAll()
     }
 
-    func refresh(_ windows: [WindowInfo], selected: Int = 0) {
+    // Cached previews may be shown on a different display than the source window.
+    private static func pixelLimit(for size: PreviewSize) -> CGSize {
+        NSScreen.screens.reduce(.zero) { limit, screen in
+            let points = screen.previewGrid(sizes: [], previewSize: size).previewLimit
+            return CGSize(width: max(limit.width, points.width * screen.backingScaleFactor),
+                          height: max(limit.height, points.height * screen.backingScaleFactor))
+        }
+    }
+
+    static func captureSize(for source: CGSize, sourceScale: CGFloat, pixelLimit: CGSize) -> CGSize {
+        let scale = min(max(1, sourceScale), pixelLimit.width / source.width, pixelLimit.height / source.height)
+        return CGSize(width: max(2, (source.width * scale).rounded()),
+                      height: max(2, (source.height * scale).rounded()))
+    }
+
+    func refresh(_ windows: [WindowInfo], selected: Int = 0, previewSize: PreviewSize = .large) {
         guard !windows.isEmpty else { return }
         #if DEBUG
         let ownWindows = windows.allSatisfy { $0.id.pid == getpid() }
@@ -34,6 +49,8 @@ final class Previews {
         let ownWindows = false
         #endif
         guard ownWindows || CGPreflightScreenCaptureAccess() else { return }
+        let limit = Self.pixelLimit(for: previewSize)
+        guard limit.width > 0, limit.height > 0 else { return }
         generation += 1
         let request = generation
         task?.cancel()
@@ -63,9 +80,10 @@ final class Previews {
                     let config = SCStreamConfiguration()
                     config.showsCursor = false
                     config.ignoreShadowsSingleWindow = true
-                    let scale = min(800 / source.frame.width, 420 / source.frame.height, 2)
-                    config.width = max(2, Int(source.frame.width * scale))
-                    config.height = max(2, Int(source.frame.height * scale))
+                    let pixels = Self.captureSize(for: source.frame.size, sourceScale: CGFloat(filter.pointPixelScale),
+                                                  pixelLimit: limit)
+                    config.width = Int(pixels.width)
+                    config.height = Int(pixels.height)
                     guard let cg = try? await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config),
                           cg.width > 1, cg.height > 1 else { continue }
                     guard request == generation, !Task.isCancelled else { return }

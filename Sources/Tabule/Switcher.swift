@@ -1,6 +1,16 @@
 import AppKit
 import TabuleCore
 
+extension UserDefaults {
+    var previewSize: PreviewSize {
+        get {
+            guard let raw = object(forKey: "previewSize") as? Int else { return .large }
+            return PreviewSize(rawValue: raw) ?? .large
+        }
+        set { set(newValue.rawValue, forKey: "previewSize") }
+    }
+}
+
 @MainActor
 final class Switcher: NSObject {
     private let server = WindowServer()
@@ -23,6 +33,19 @@ final class Switcher: NSObject {
     private var epoch = 0
     var enabled: Bool { tap.active }
     var captureFailed: Bool { previews.accessError }
+    var previewSize: PreviewSize {
+        get { panel.previewSize }
+        set {
+            guard newValue != panel.previewSize else { return }
+            UserDefaults.standard.previewSize = newValue
+            panel.previewSize = newValue
+            if panel.canvas.cards.isEmpty {
+                previews.refresh(catalog, previewSize: newValue)
+            } else {
+                showPanel()
+            }
+        }
+    }
 
     private static func runningApplications() -> [pid_t: NSRunningApplication] {
         var result = [pid_t: NSRunningApplication]()
@@ -124,7 +147,8 @@ final class Switcher: NSObject {
                 updateSession()
             } else if !catalog.isEmpty && (initialCapture || !keys.isSubset(of: old)) {
                 initialCapture = false
-                previews.refresh(catalog.filter { !old.contains($0.id) || previews[$0.id] == nil })
+                previews.refresh(catalog.filter { !old.contains($0.id) || previews[$0.id] == nil },
+                                 previewSize: previewSize)
             }
             if needsRefresh {
                 needsRefresh = false
@@ -134,7 +158,7 @@ final class Switcher: NSObject {
     }
 
     func screenAccessChanged(_ granted: Bool) {
-        if granted { previews.refresh(catalog) } else { previews.clear() }
+        if granted { previews.refresh(catalog, previewSize: previewSize) } else { previews.clear() }
     }
 
     private func handle(_ intent: Intent) {
@@ -180,22 +204,22 @@ final class Switcher: NSObject {
 
     private func showPanel() {
         guard let session, !session.windows.isEmpty else { panel.hide(); return }
+        let previousSize = panel.canvas.grid.resolvedSize
         let old = Set(panel.canvas.cards.map { $0.info.id })
         let cards = session.windows.map {
             Card(info: $0, icon: processes[$0.id.pid]?.icon, preview: previews[$0.id])
         }
         panel.show(cards, index: session.selected, newSession: old.isEmpty)
-        if cards.contains(where: { !old.contains($0.info.id) }) {
-            previews.refresh(session.windows, selected: session.selected)
+        let size = panel.canvas.grid.resolvedSize
+        if previousSize != size || cards.contains(where: { !old.contains($0.info.id) }) {
+            previews.refresh(session.windows, selected: session.selected, previewSize: size)
         }
     }
 
     /// False stops the repeat clock when the selection can no longer advance.
     private func move(_ direction: Direction, repeating: Bool = false) -> Bool {
         guard let session, !session.windows.isEmpty else { return false }
-        let grid = panel.canvas.cards.isEmpty ?
-            Grid(sizes: session.windows.map(\.size), screen: NSScreen.main?.frame.size ?? CGSize(width: 1440, height: 900)) :
-            panel.canvas.grid
+        let grid = panel.canvas.cards.isEmpty ? panel.grid(for: session.windows.map(\.size)) : panel.canvas.grid
         let next = grid.move(from: session.selected, direction, repeating: repeating)
         guard next != session.selected else { return false }
         self.session?.selected = next

@@ -1,6 +1,14 @@
 import AppKit
 import TabuleCore
 
+extension NSScreen {
+    func previewGrid(sizes: [CGSize], previewSize: PreviewSize) -> Grid {
+        let display = deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID
+        return Grid(sizes: sizes, screen: frame.size, previewSize: previewSize,
+                    physicalSize: display.map { CGDisplayScreenSize($0) })
+    }
+}
+
 @MainActor
 struct Card {
     let info: WindowInfo
@@ -74,6 +82,9 @@ final class CardCanvas: NSView {
         surface.addClip()
         NSColor(calibratedWhite: 0.09, alpha: solid ? 0.98 : 0.62).setFill()
         surface.fill()
+        if grid.size.height > grid.viewport.height {
+            NSBezierPath(rect: bounds.insetBy(dx: 0, dy: grid.inset)).addClip()
+        }
         for (i, card) in cards.enumerated() {
             let frame = grid.frames[i].offsetBy(dx: 0, dy: -offset)
             if frame.intersects(dirtyRect) { drawCard(card, frame: frame, highlighted: i == selected) }
@@ -104,26 +115,30 @@ final class CardCanvas: NSView {
             path.stroke()
         }
         let x = frame.minX + 12, y = frame.minY + 12
-        let headerIcon = CGRect(x: x, y: y, width: 25, height: 25)
+        let icon = grid.resolvedSize.iconSize
+        let font = grid.resolvedSize.fontSize
+        let headerIcon = CGRect(x: x, y: y, width: icon, height: icon)
         image(card.icon, inside: headerIcon.insetBy(dx: -2.5, dy: -2.5))
         let state = card.info.minimized ? "minus.circle.fill" : card.info.hidden ? "eye.slash.fill" : nil
-        let titleWidth = frame.width - 54 - (state == nil ? 0 : 19)
+        let titleWidth = frame.width - 24 - icon - 5 - (state == nil ? 0 : 19)
         let paragraph = NSMutableParagraphStyle()
         paragraph.lineBreakMode = .byTruncatingTail
         let attributes: [NSAttributedString.Key: Any] = [
-            .font: NSFont.systemFont(ofSize: 14, weight: .semibold),
+            .font: NSFont.systemFont(ofSize: font, weight: .semibold),
             .foregroundColor: NSColor.white.withAlphaComponent(0.88),
             .paragraphStyle: paragraph
         ]
         let line = card.info.title.components(separatedBy: .newlines).joined(separator: " ")
-        (line as NSString).draw(in: CGRect(x: x + 30, y: y + 4, width: titleWidth, height: 19),
-                                withAttributes: attributes)
+        let titleHeight = font + 5
+        let title = CGRect(x: headerIcon.maxX + 5, y: floor(headerIcon.midY - titleHeight / 2),
+                           width: max(0, titleWidth), height: titleHeight)
+        (line as NSString).draw(in: title, withAttributes: attributes)
         if let state, let badge = NSImage(systemSymbolName: state, accessibilityDescription: nil)?
             .withSymbolConfiguration(.init(hierarchicalColor: .white)) {
-            image(badge, inside: CGRect(x: frame.maxX - 28, y: y + 5, width: 16, height: 16), opacity: 0.8)
+            image(badge, inside: CGRect(x: frame.maxX - 28, y: headerIcon.midY - 8, width: 16, height: 16), opacity: 0.8)
         }
 
-        let preview = CGRect(x: x, y: y + 31, width: frame.width - 24, height: grid.previewHeight)
+        let preview = CGRect(x: x, y: headerIcon.maxY + 5, width: frame.width - 24, height: grid.previewHeight)
         if let thumbnail = card.preview {
             NSGraphicsContext.saveGraphicsState()
             let shadow = NSShadow()
@@ -131,7 +146,10 @@ final class CardCanvas: NSView {
             shadow.shadowOffset = NSSize(width: 0, height: -1)
             shadow.shadowColor = .black.withAlphaComponent(0.55)
             shadow.set()
-            image(thumbnail, inside: preview, opacity: card.info.minimized || card.info.hidden ? 0.8 : 1)
+            // A small window should not be enlarged just because its title needs more space.
+            let bounds = preview.insetBy(dx: max(0, preview.width - card.info.size.width) / 2,
+                                         dy: max(0, preview.height - card.info.size.height) / 2)
+            image(thumbnail, inside: bounds, opacity: card.info.minimized || card.info.hidden ? 0.8 : 1)
             NSGraphicsContext.restoreGraphicsState()
         } else {
             // App icons are only placeholders for real windows whose images aren't available.
@@ -145,6 +163,7 @@ final class CardCanvas: NSView {
 @MainActor
 final class SwitchPanel {
     let canvas = CardCanvas()
+    var previewSize = UserDefaults.standard.previewSize
     private let window: NSPanel
     private let backdrop = NSVisualEffectView()
     private var screen: NSScreen?
@@ -176,6 +195,12 @@ final class SwitchPanel {
                                              owner: canvas, userInfo: nil))
     }
 
+    func grid(for sizes: [CGSize]) -> Grid {
+        let target = screen ?? NSScreen.main ?? NSScreen.screens.first
+        return target?.previewGrid(sizes: sizes, previewSize: previewSize)
+            ?? Grid(sizes: sizes, screen: CGSize(width: 1440, height: 900), previewSize: previewSize)
+    }
+
     func show(_ cards: [Card], index: Int, newSession: Bool) {
         if newSession || screen == nil {
             screen = NSScreen.main ?? NSScreen.screens.first
@@ -183,10 +208,11 @@ final class SwitchPanel {
         }
         guard let screen else { return }
         let area = screen.frame
-        let grid = Grid(sizes: cards.map { $0.info.size }, screen: area.size)
+        let grid = grid(for: cards.map { $0.info.size })
         let frame = CGRect(x: round(area.midX - grid.viewport.width / 2),
                            y: round(area.midY - grid.viewport.height / 2),
                            width: grid.viewport.width, height: grid.viewport.height)
+        if grid.resolvedSize != canvas.grid.resolvedSize { canvas.offset = 0 }
         canvas.cards = cards
         canvas.grid = grid
         backdrop.layer?.cornerRadius = canvas.corner
