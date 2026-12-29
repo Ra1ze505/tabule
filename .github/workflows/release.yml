@@ -49,6 +49,8 @@ jobs:
         run: |
           ./scripts/build.sh
           ./scripts/verify-bundle.sh dist
+      - name: Build and verify Finder installer
+        run: ./scripts/build-dmg.sh dist
       - name: Sign and validate the update
         env:
           SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
@@ -61,7 +63,7 @@ jobs:
         run: |
           gh release create "$TAG" --repo "$UPDATE_REPOSITORY" --verify-tag --latest \
             --title "Tabule ${TAG#v}" --notes-file "docs/releases/$TAG.md" \
-            dist/Tabule.zip dist/appcast.xml dist/SHA256SUMS
+            dist/Tabule.dmg dist/Tabule.zip dist/appcast.xml dist/SHA256SUMS
       - name: Verify the public release
         env:
           GH_TOKEN: ${{ github.token }}

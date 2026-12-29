@@ -3,7 +3,7 @@
 ## Обычный релиз
 
 1. В [Resources/Info.plist](../Resources/Info.plist) задайте новую версию `CFBundleShortVersionString` в формате `X.Y.Z` и увеличьте целочисленный `CFBundleVersion`. Sparkle сравнивает именно номера сборок.
-2. Добавьте `docs/releases/vX.Y.Z.md` с описанием изменений. Включите информацию о подписи и требованиях к macOS.
+2. Добавьте `docs/releases/vX.Y.Z.md` с описанием изменений. Включите ссылку на `Tabule.dmg` для этого тега, информацию о подписи и требованиях к macOS.
 3. Запустите `./scripts/test.sh`, отправьте изменения в `main` и дождитесь зелёного [CI](https://github.com/Ra1ze505/tabule/actions/workflows/ci.yml).
 4. Из чистой локальной ветки `main` запустите `./scripts/tag-release.sh`. Команда сверит ветку с GitHub, проверит версию, создаст аннотированный тег и отправит его в origin. **Публикация начнётся автоматически.**
 
@@ -11,11 +11,14 @@
 
 | Файл | Назначение |
 | --- | --- |
-| `Tabule.zip` | Универсальный пакет и архив для установки через Sparkle |
+| `Tabule.dmg` | Установщик для Finder со ссылкой на «Программы» |
+| `Tabule.zip` | Архив универсального приложения для обновлений Sparkle |
 | `appcast.xml` | Подписанная лента с номером сборки и ссылкой на архив конкретного тега |
-| `SHA256SUMS` | SHA-256 архива и ленты |
+| `SHA256SUMS` | SHA-256 образа, архива и ленты |
 
-Клиенты получают [ленту последнего стабильного релиза](https://github.com/Ra1ze505/tabule/releases/latest/download/appcast.xml). Для ручной проверки скачайте три файла из одного выпуска в пустой каталог и запустите `shasum -a 256 -c SHA256SUMS`. Сравните версию с тегом. На тестовом Mac откройте «Проверить обновления…» из предыдущего выпуска.
+Клиенты получают [ленту последнего стабильного релиза](https://github.com/Ra1ze505/tabule/releases/latest/download/appcast.xml). Для ручной проверки скачайте четыре файла из одного выпуска в пустой каталог и запустите `shasum -a 256 -c SHA256SUMS`. Только в v0.2.0 образ добавлен после публикации, поэтому его SHA-256 указан в описании релиза. Сравните версию с тегом. На тестовом Mac откройте «Проверить обновления…» из предыдущего выпуска.
+
+Скрипт `build-dmg.sh` устанавливает зависимости из `scripts/dmg/requirements.txt` в отдельную среду Python в `.build`. Он создаёт образ из того же приложения, что и ZIP, монтирует его только для чтения, проверяет разметку Finder, ссылку на /Applications, подпись приложения и совпадение файлов, затем извлекает диск.
 
 ## Подписи
 
@@ -34,6 +37,7 @@ export UPDATE_REPOSITORY=Ra1ze505/tabule
 export OUTPUT_DIR="$PWD/.build/release-check"
 ./scripts/build.sh
 ./scripts/verify-bundle.sh "$OUTPUT_DIR"
+./scripts/build-dmg.sh "$OUTPUT_DIR"
 python3 scripts/release.py sign --dir "$OUTPUT_DIR"
 (cd "$OUTPUT_DIR" && shasum -a 256 -c SHA256SUMS)
 ```

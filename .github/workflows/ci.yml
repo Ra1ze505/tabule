@@ -15,7 +15,7 @@ concurrency:
 jobs:
   macos:
     name: Tests and universal app
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -33,3 +33,5 @@ jobs:
         env:
           UPDATE_REPOSITORY: ${{ github.repository }}
         run: ./scripts/verify-bundle.sh dist
+      - name: Build and verify Finder installer
+        run: ./scripts/build-dmg.sh dist

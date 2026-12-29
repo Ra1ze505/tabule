@@ -101,6 +101,8 @@ def feed(info, repo, length, signature):
 
 
 def sign(info, repo, folder):
+    installer = folder / "Tabule.dmg"
+    require(installer.stat().st_size > 0, "Empty installer")
     archive = folder / "Tabule.zip"
     xml = folder / "appcast.xml"
     signature = sign_tool("-p", archive)
@@ -115,7 +117,7 @@ def sign(info, repo, folder):
     sign_tool("--verify", xml)
     sign_tool("--verify", archive, signature)
     digest = lambda p: hashlib.sha256(p.read_bytes()).hexdigest()
-    (folder / "SHA256SUMS").write_text("".join(f"{digest(p)}  {p.name}\n" for p in (archive, xml)))
+    (folder / "SHA256SUMS").write_text("".join(f"{digest(p)}  {p.name}\n" for p in (installer, archive, xml)))
     print("Signed appcast and archive verified for", repo, info["CFBundleShortVersionString"])
 
 
