@@ -27,9 +27,7 @@ func draw() {
         NSGradient(starting: rgb(hue, alpha: 0.45), ending: rgb(hue, alpha: 0))?
             .draw(fromCenter: origin, radius: 0, toCenter: origin, radius: CGFloat(radius), options: [])
     }
-    title("Установка Tabule", centerY: 57, points: 30, weight: .bold, color: rgb(0x142954))
-    title("Перетащите Tabule в папку «Программы»", centerY: 96, points: 17,
-          weight: .regular, color: rgb(0x394F76))
+    title("Install Tabule", centerY: 73, points: 30, weight: .bold, color: rgb(0x142954))
 
     let arrow = NSBezierPath()
     arrow.move(to: NSPoint(x: 275, y: 150))

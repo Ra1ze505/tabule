@@ -8,6 +8,7 @@ from pathlib import Path
 
 import dmgbuild
 from ds_store import DSStore
+from mac_alias import Alias
 
 ICONS = {"Tabule.app": (158, 210), "Applications": (482, 210)}
 
@@ -31,6 +32,26 @@ def manifest(app):
     return entries
 
 
+def check_layout(mount):
+    background = mount / ".background.tiff"
+    if not background.is_file():
+        raise ValueError("Missing Finder background")
+    with DSStore.open(str(mount / ".DS_Store"), "r") as store:
+        # Tahoe 26.2+ ignores the image with a redundant pBBk bookmark.
+        # https://github.com/dmgbuild/dmgbuild/issues/273
+        if any(record.filename == "." and record.code == b"pBBk" for record in store):
+            raise ValueError("Incompatible Finder background bookmark on macOS Tahoe")
+        view = store["."]["icvp"]
+        if view["backgroundType"] != 2 or store["."]["bwsp"]["ShowToolbar"]:
+            raise ValueError("Incorrect Finder window settings")
+        target = Alias.from_bytes(view["backgroundImageAlias"]).target
+        if target.filename != background.name or target.cnid != background.stat().st_ino:
+            raise ValueError("Finder alias does not identify the mounted background")
+        for name, point in ICONS.items():
+            if tuple(store[name]["Iloc"]) != point:
+                raise ValueError(f"Incorrect position for {name}")
+
+
 def verify(image, app, mount):
     run("hdiutil", "verify", image)
     mount.mkdir()
@@ -38,14 +59,7 @@ def verify(image, app, mount):
     try:
         if os.readlink(mount / "Applications") != "/Applications":
             raise ValueError("The Applications link must point to /Applications")
-        if not (mount / ".background.tiff").is_file():
-            raise ValueError("Missing Finder background")
-        with DSStore.open(str(mount / ".DS_Store"), "r") as store:
-            if store["."]["icvp"]["backgroundType"] != 2 or store["."]["bwsp"]["ShowToolbar"]:
-                raise ValueError("Incorrect Finder window settings")
-            for name, point in ICONS.items():
-                if tuple(store[name]["Iloc"]) != point:
-                    raise ValueError(f"Incorrect position for {name}")
+        check_layout(mount)
         installed = mount / "Tabule.app"
         run("codesign", "--verify", "--deep", "--strict", installed)
         if manifest(installed) != manifest(app) or not os.access(installed / "Contents/MacOS/Tabule", os.X_OK):
