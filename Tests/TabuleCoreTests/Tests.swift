@@ -3,7 +3,7 @@ import Foundation
 import Testing
 @testable import TabuleCore
 
-@Suite("Клавиатура")
+@Suite("Keyboard shortcuts")
 struct KeyboardTests {
     @Test func quickSwitch() {
         var keyboard = Keyboard()
@@ -149,7 +149,7 @@ struct KeyboardTests {
     }
 }
 
-@Suite("Геометрия панели")
+@Suite("Switcher layout")
 struct GridTests {
     @Test func reference() {
         let widths = [219, 312, 288, 169, 156, 155, 190, 153, 156, 190, 190]
@@ -185,10 +185,11 @@ struct GridTests {
     }
 }
 
-@Test func identicalTitlesStaySeparate() {
+@Test(arguments: ["Document", "Café menu ☕"])
+func identicalTitlesStaySeparate(_ title: String) {
     var history = History()
     let items = [WindowKey(100, 8), WindowKey(100, 9), WindowKey(200, 17)].map {
-        WindowInfo(id: $0, title: "Документ", size: CGSize(width: 800, height: 600))
+        WindowInfo(id: $0, title: title, size: CGSize(width: 800, height: 600))
     }
     let a = items[0].id, b = items[1].id, c = items[2].id
     let first = history.ordered(items + items, active: b)

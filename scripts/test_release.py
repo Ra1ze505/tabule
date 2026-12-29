@@ -11,7 +11,7 @@ class ReleaseTests(unittest.TestCase):
         self.info = release.metadata()
 
     def test_require_matching_stable_tag(self):
-        for value in ("0.1.0", "v0.2.0-beta.1", "v1", "v01.2.3", "v9.9.9;exit"):
+        for value in (self.info["CFBundleShortVersionString"], "v0.2.0-beta.1", "v1", "v01.2.3", "v9.9.9;exit"):
             with self.subTest(tag=value), self.assertRaises(ValueError):
                 release.metadata(value)
         release.metadata("v" + self.info["CFBundleShortVersionString"])

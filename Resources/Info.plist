@@ -4,7 +4,7 @@
 <dict>
     <key>CFBundleName</key><string>Tabule</string>
     <key>CFBundleDisplayName</key><string>Tabule</string>
-    <key>CFBundleDevelopmentRegion</key><string>ru</string>
+    <key>CFBundleDevelopmentRegion</key><string>en</string>
     <key>CFBundleExecutable</key><string>Tabule</string>
     <key>CFBundleIdentifier</key><string>app.tabule.switcher</string>
     <key>CFBundleIconFile</key><string>Tabule.icns</string>
@@ -29,8 +29,8 @@
     <key>NSHighResolutionCapable</key><true/>
     <key>NSPrincipalClass</key><string>NSApplication</string>
     <key>NSAccessibilityUsageDescription</key>
-    <string>Tabule переключает окна по ⌘ Tab и управляет выбранным окном.</string>
+    <string>Tabule uses ⌘ Tab to switch windows and lets you close or minimize the selected window.</string>
     <key>NSScreenCaptureUsageDescription</key>
-    <string>Tabule создаёт миниатюры открытых окон и хранит их только в памяти.</string>
+    <string>Tabule captures previews of open windows and keeps them in memory only.</string>
 </dict>
 </plist>

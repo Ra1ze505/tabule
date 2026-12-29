@@ -94,24 +94,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             return item
         }
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
-        _ = add("Tabule \(version)  ·  " + (switcher.enabled ? "⌘ Tab" : "выключен"))
-        if !Spaces.supported { _ = add("Часть окон на других рабочих столах недоступна") }
-        if !capture || switcher.captureFailed { _ = add("Превью недоступны") }
-        if hasAltTab { _ = add("Запущен AltTab — проверьте сочетания клавиш") }
+        _ = add("Tabule \(version)  ·  " + (switcher.enabled ? "⌘ Tab" : "Off"))
+        if !Spaces.supported { _ = add("Some windows on other desktops are unavailable") }
+        if !capture || switcher.captureFailed { _ = add("Window previews unavailable") }
+        if hasAltTab { _ = add("AltTab is running. Check its keyboard shortcut.") }
         menu.addItem(.separator())
-        _ = add("Доступ и управление…", #selector(showSetup))
-        _ = add(paused ? "Включить ⌘ Tab" : "Приостановить ⌘ Tab", #selector(togglePause))
-        let login = add("Запускать при входе", #selector(toggleLogin))
+        _ = add("Permissions and Shortcuts…", #selector(showSetup))
+        _ = add(paused ? "Resume ⌘ Tab" : "Pause ⌘ Tab", #selector(togglePause))
+        let login = add("Open at Login", #selector(toggleLogin))
         login.state = SMAppService.mainApp.status == .enabled ? .on : .off
         if let updates {
             menu.addItem(.separator())
-            let check = add("Проверить обновления…", #selector(SPUStandardUpdaterController.checkForUpdates(_:)))
+            let check = add("Check for Updates…", #selector(SPUStandardUpdaterController.checkForUpdates(_:)))
             check.target = updates
-            let automatic = add("Автоматически проверять обновления", #selector(toggleChecks))
+            let automatic = add("Automatically Check for Updates", #selector(toggleChecks))
             automatic.state = updates.updater.automaticallyChecksForUpdates ? .on : .off
         }
         menu.addItem(.separator())
-        _ = add("Завершить Tabule", #selector(quit))
+        _ = add("Quit Tabule", #selector(quit))
     }
 
     @objc private func showSetup() {
@@ -158,8 +158,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             else if service.status == .requiresApproval { SMAppService.openSystemSettingsLoginItems() }
             else { try service.register() }
         } catch {
-            let alert = NSAlert(error: error)
-            alert.informativeText += "\nПоместите Tabule.app в «Программы» и повторите попытку."
+            let alert = NSAlert()
+            alert.messageText = "Tabule couldn’t change your login settings."
+            alert.informativeText = "Make sure Tabule is in the Applications folder, then try again."
             alert.runModal()
         }
         sync()

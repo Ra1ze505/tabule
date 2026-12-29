@@ -5,11 +5,33 @@ import Testing
 
 /// Feed the same event handler as the CGEvent tap, without installing a
 /// system-wide hook or requiring permissions on a test machine.
-@Suite("Удержание клавиш")
+@Suite("Key repeat")
 @MainActor
 struct HoldTests {
     private func testTap() -> KeyboardTap {
         KeyboardTap { KeyRepeatTiming(initialTicks: 15, intervalTicks: 2) }
+    }
+
+    @Test("Navigation follows physical keys on US and Russian layouts")
+    func layoutIndependentNavigation() async throws {
+        let tap = testTap()
+        defer { tap.stop() }
+        var intents = [Intent]()
+        tap.onIntent = { intents.append($0) }
+        _ = tap.handle(KeyInput(48, .down))
+        _ = tap.handle(KeyInput(48, .up))
+
+        // The H key produces Latin h or Cyrillic er depending on the input source.
+        for character: UniChar in [0x0068, 0x0440] {
+            let event = try #require(CGEvent(keyboardEventSource: nil, virtualKey: 4, keyDown: true))
+            event.flags = .maskCommand
+            var value = character
+            event.keyboardSetUnicodeString(stringLength: 1, unicodeString: &value)
+            #expect(tap.receive(.keyDown, event))
+            #expect(tap.receive(.keyUp, event))
+        }
+        try await waitFor { intents.count >= 3 }
+        #expect(intents == [.start(reverse: false), .move(.previous), .move(.previous)])
     }
 
     @Test func systemTickConversion() {

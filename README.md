@@ -1,85 +1,17 @@
 # Tabule
 
-[![CI](https://github.com/Ra1ze505/tabule/actions/workflows/ci.yml/badge.svg)](https://github.com/Ra1ze505/tabule/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/Ra1ze505/tabule)](https://github.com/Ra1ze505/tabule/releases/latest)
-[![MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+Use **⌘ Tab** to switch between individual windows on macOS, even within the same app. Hold **⌘** to see previews and release it to switch.
 
-Переключатель окон для macOS с превью и навигацией с клавиатуры. Если у вас открыты три окна браузера, ⌘ Tab покажет три карточки. Tabule учитывает недавний фокус, видит окна на разных рабочих столах и возвращает свёрнутые окна.
+![Tabule shows two Safari windows and a note. Alpine Lakes is selected.](docs/preview.png)
 
-**[Скачать Tabule.dmg](https://github.com/Ra1ze505/tabule/releases/latest/download/Tabule.dmg)** · [Что изменилось](https://github.com/Ra1ze505/tabule/releases/latest) · macOS 14+ · Apple Silicon и Intel
+## Install
 
-![Панель Tabule с демонстрационными окнами](docs/preview.png)
+Requires **macOS 14+** on Apple silicon or Intel.
 
-## Установка
+1. Download and open [Tabule.dmg](https://github.com/Ra1ze505/tabule/releases/latest/download/Tabule.dmg).
+2. Drag **Tabule** to **Applications**, eject the disk image, then open Tabule from Applications.
+3. Allow **Accessibility** for window switching and **Screen Recording** for previews. Restart Tabule if prompted.
 
-1. Откройте [Tabule.dmg](https://github.com/Ra1ze505/tabule/releases/latest/download/Tabule.dmg). Если запущена старая версия, выберите «Завершить Tabule» в строке меню.
-2. В открывшемся окне Finder перетащите значок **Tabule** на папку **«Программы»** справа. При обновлении подтвердите замену.
-3. Дождитесь копирования, извлеките диск Tabule в Finder и запустите приложение из «Программ».
+Tabule isn’t notarized. If Gatekeeper blocks it, follow [Apple’s instructions](https://support.apple.com/102445) only if you trust the download.
 
-**Gatekeeper.** Выпуск 0.2.0 имеет локальную подпись ad hoc и не прошёл нотариализацию Apple. macOS может заблокировать первый запуск. Если вы проверили источник и доверяете приложению, воспользуйтесь [инструкцией Apple](https://support.apple.com/102445). Отключать Gatekeeper не требуется.
-
-## Первый запуск
-
-1. В окне Tabule нажмите «Разрешить…» и включите «Универсальный доступ» для ⌘ Tab и управления окнами. Для превью включите Tabule в разделе «Запись экрана и системного звука». Звук приложение не захватывает. Если macOS предложит перезапуск, подтвердите его.
-2. Если другая утилита использует ⌘ Tab, завершите её или смените сочетание. Нажмите «Готово».
-
-Значок с двумя окнами в строке меню открывает управление разрешениями, автозапуском и обновлениями. Пауза или выход из Tabule возвращает системный ⌘ Tab.
-
-## Управление
-
-Нажмите ⌘ Tab и удерживайте ⌘. Первое нажатие выбирает предыдущее окно. Короткое ⌘ Tab сразу переключает между двумя последними окнами. Приложения без окон в списке отсутствуют. Вкладки браузера отдельно не перечисляются.
-
-| Клавиша при удержании ⌘ | Действие |
-| --- | --- |
-| Tab | Шаг вперёд. Удержание доходит до последнего окна и останавливается |
-| Shift | Шаг назад при нажатии. Удержание доходит до первого окна и останавливается |
-| Shift + Tab | Один шаг назад без двойного срабатывания |
-| H / L или ← / → | Назад / вперёд |
-| J / K или ↓ / ↑ | Ближайшая карточка ниже / выше |
-| Esc | Отмена |
-| Отпустить ⌘ или нажать Return | Активировать выбранное окно |
-| W | Закрыть выбранное окно |
-| M | Свернуть выбранное окно |
-| Q | Попросить приложение выбранного окна завершиться |
-
-Чтобы перейти через край списка, продолжайте удерживать ⌘, отпустите клавишу навигации и нажмите её снова. Скорость повтора берётся из настроек клавиатуры macOS. Vim-клавиши определяются по физической позиции и работают с русской раскладкой. Команды W, M и Q закрывают панель. При выходе приложение может попросить сохранить документы.
-
-## Обновления и приватность
-
-Версии 0.1.x нужно один раз заменить вручную. Начиная с 0.2.0 официальные сборки проверяют обновления раз в сутки через [Sparkle](https://sparkle-project.org/). В меню Tabule есть «Проверить обновления…» и переключатель фоновых проверок. Установка требует подтверждения. Подписи Ed25519 защищают ленту и архив. После обновления сборки с подписью ad hoc macOS может повторно запросить доступы. Если они выглядят включёнными, удалите старую запись Tabule из соответствующего списка и добавьте новую копию.
-
-Заголовки и снимки окон остаются на Mac. Кеш в памяти ограничен 64 изображениями. Для защищённого контента и некоторых свёрнутых окон показывается последний доступный снимок или значок приложения. Проверка обновлений обращается к GitHub Releases. Отправка системного профиля отключена.
-
-## Разработка
-
-Нужны macOS, Swift 6, macOS SDK из Xcode или Command Line Tools и доступ к сети для первой загрузки Sparkle. Сборка закрепляет версию и SHA-256 зависимости в [Package.swift](Package.swift).
-
-```sh
-git clone https://github.com/Ra1ze505/tabule.git
-cd tabule
-./scripts/test.sh
-./scripts/build.sh
-open dist/Tabule.app
-```
-
-Скрипт создаёт универсальные `dist/Tabule.app` и `dist/Tabule.zip`. Для сборки установщика `dist/Tabule.dmg` нужен Python 3.11 или новее. Выполните `./scripts/build-dmg.sh`. По умолчанию локальная сборка не подключается к каналу публичных обновлений. [Инструкция для релизов](docs/RELEASING.md) описывает проверку пакета, подпись, публикацию и восстановление после ошибки.
-
-Логика навигации и раскладки находится в `Sources/TabuleCore`. Для доступа к другим рабочим столам [Spaces.swift](Sources/Tabule/Spaces.swift) динамически загружает недокументированные функции macOS. После обновления системы их работа может измениться. При отсутствии этих функций остаётся доступ к окнам, доступным через публичные API.
-
-### Проверки на Mac
-
-- `./scripts/test.sh` проверяет обработку клавиш, сортировку, раскладку, таймер удержания и метаданные релизов.
-- `./scripts/smoke.sh --fullscreen` запускает два временных окна, проверяет захват двух цветных превью, фокус, полноэкранный Space, сворачивание, восстановление, скрытие, закрытие и выход. Для проверки собственных превью нужна macOS 14.4+. Для действий с временным приложением у терминала должен быть «Универсальный доступ». Уберите `--fullscreen`, чтобы пропустить переключение рабочего стола.
-- `.build/debug/Tabule --render` рисует панель с демонстрационными данными в `.build/Tabule-preview.png`. Содержимое открытых пользовательских окон в файл не попадает.
-- `.build/debug/Tabule --probe` выводит статистику окон без заголовков. Права запуска из терминала могут отличаться от прав приложения, запущенного через Finder.
-
-Для проверки запущенной сборки с выданными разрешениями выполните команды ниже. На несколько секунд отпустите клавиатуру. Тест использует временные окна и отправляет системные нажатия ⌘ Tab, Shift, → и Esc.
-
-```sh
-swiftc scripts/Fixture.swift -o .build/TabuleFixture
-swift scripts/LiveTest.swift
-```
-
-## Лицензия
-
-[MIT](LICENSE). Tabule — независимый проект, вдохновлённый [AltTab](https://alt-tab.app/ru/). Лицензии Sparkle и его компонентов включены в `Tabule.app/Contents/Resources/Sparkle-LICENSE.txt`.
+<img src="docs/setup.png" width="528" alt="Tabule’s first-launch window with Accessibility and Screen Recording permissions">

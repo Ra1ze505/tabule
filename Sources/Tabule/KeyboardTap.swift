@@ -60,7 +60,7 @@ final class KeyboardTap {
         return active
     }
 
-    private func receive(_ type: CGEventType, _ event: CGEvent) -> Bool {
+    func receive(_ type: CGEventType, _ event: CGEvent) -> Bool {
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
             cancelSelection()
             keyboard = Keyboard()

@@ -8,7 +8,7 @@ extension Diagnostics {
         let targets = [NSColor.red, NSColor.blue].enumerated().map { index, color in
             let window = NSWindow(contentRect: NSRect(x: 180 + index * 64, y: 120, width: 380, height: 190),
                                   styleMask: [.titled], backing: .buffered, defer: false)
-            window.title = "Tabule · Тест превью"
+            window.title = "Tabule · Preview Test"
             window.backgroundColor = color
             window.isReleasedWhenClosed = false
             window.orderFrontRegardless()
