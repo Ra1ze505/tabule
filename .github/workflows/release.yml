@@ -1,0 +1,64 @@
+name: Release
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tabule-stable
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.ref_type == 'tag'
+    runs-on: macos-15
+    timeout-minutes: 25
+    permissions:
+      contents: write
+    env:
+      UPDATE_REPOSITORY: ${{ github.repository }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Require a new stable version from main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git merge-base --is-ancestor HEAD origin/main
+          python3 scripts/release.py preflight --tag "$TAG"
+      - name: Test
+        run: ./scripts/test.sh
+      - name: Build and verify both architectures
+        run: |
+          ./scripts/build.sh
+          ./scripts/verify-bundle.sh dist
+      - name: Sign and validate the update
+        env:
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+        run: |
+          python3 scripts/release.py sign --tag "$TAG"
+          (cd dist && shasum -a 256 -c SHA256SUMS)
+      - name: Publish only after all assets are ready
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$TAG" --repo "$UPDATE_REPOSITORY" --verify-tag --latest \
+            --title "Tabule ${TAG#v}" --notes-file "docs/releases/$TAG.md" \
+            dist/Tabule.zip dist/appcast.xml dist/SHA256SUMS
+      - name: Verify the public release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "$TAG" --repo "$UPDATE_REPOSITORY" --dir .build/published
+          cmp dist/SHA256SUMS .build/published/SHA256SUMS
+          (cd .build/published && shasum -a 256 -c SHA256SUMS)
+          curl -fsSL --retry 5 --retry-all-errors --max-time 60 \
+            "https://github.com/$UPDATE_REPOSITORY/releases/latest/download/appcast.xml" \
+            -o .build/served.xml
+          cmp dist/appcast.xml .build/served.xml

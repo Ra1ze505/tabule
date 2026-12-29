@@ -1,0 +1,174 @@
+import AppKit
+import ServiceManagement
+import Sparkle
+
+@main
+struct Tabule {
+    @MainActor static func main() {
+        let app = NSApplication.shared
+        app.setActivationPolicy(.accessory)
+        if Diagnostics.runIfRequested() { return }
+        if let identifier = Bundle.main.bundleIdentifier,
+           let instance = NSRunningApplication.runningApplications(withBundleIdentifier: identifier)
+            .first(where: { $0.processIdentifier != getpid() }) {
+            instance.activate(options: [])
+            return
+        }
+        let delegate = AppDelegate()
+        app.delegate = delegate
+        withExtendedLifetime(delegate) { app.run() }
+    }
+}
+
+@MainActor
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
+    private let switcher = Switcher()
+    private var updates: SPUStandardUpdaterController?
+    private lazy var status = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+    private lazy var setup = WelcomeWindow()
+    private var timer: Timer?
+    private var capture = false
+    private var paused = false
+    private var hasAX = false
+    private var tapFailed = false
+    private var hasAltTab: Bool {
+        !NSRunningApplication.runningApplications(withBundleIdentifier: "com.lwouis.alt-tab-macos").isEmpty
+    }
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        if Bundle.main.object(forInfoDictionaryKey: "SUFeedURL") != nil {
+            updates = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil)
+        }
+        let menu = NSMenu()
+        menu.delegate = self
+        status.menu = menu
+        status.button?.image = NSImage(systemSymbolName: "macwindow.on.rectangle", accessibilityDescription: "Tabule")
+            ?? NSImage(systemSymbolName: "rectangle.on.rectangle", accessibilityDescription: "Tabule")
+        status.button?.toolTip = "Tabule"
+        setup.onAccessibility = { [weak self] in self?.requestAX() }
+        setup.onScreen = { [weak self] in self?.requestScreen() }
+        setup.onContinue = { [weak self] in self?.resume() }
+        setup.onLogin = { [weak self] in self?.toggleLogin() }
+        sync()
+        if !hasAX || !capture || tapFailed || (hasAltTab && !UserDefaults.standard.bool(forKey: "sawConflict")) {
+            showSetup()
+        }
+        timer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.sync() }
+        }
+        timer?.tolerance = 0.4
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        showSetup()
+        return true
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        timer?.invalidate()
+        switcher.stop()
+    }
+
+    private func sync() {
+        hasAX = AXIsProcessTrusted()
+        if !hasAX || paused {
+            if switcher.enabled { switcher.stop() }
+            tapFailed = false
+        } else if !switcher.enabled {
+            tapFailed = !switcher.start()
+        }
+        let granted = CGPreflightScreenCaptureAccess()
+        if granted != capture { capture = granted; switcher.screenAccessChanged(granted) }
+        status.button?.appearsDisabled = !switcher.enabled
+        if setup.isVisible {
+            setup.update(ax: hasAX, screen: capture, active: switcher.enabled,
+                         conflict: hasAltTab, failure: tapFailed, previewsFailed: switcher.captureFailed)
+        }
+    }
+
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        menu.removeAllItems()
+        func add(_ title: String, _ action: Selector? = nil) -> NSMenuItem {
+            let item = menu.addItem(withTitle: title, action: action, keyEquivalent: "")
+            item.target = self
+            return item
+        }
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+        _ = add("Tabule \(version)  ·  " + (switcher.enabled ? "⌘ Tab" : "выключен"))
+        if !Spaces.supported { _ = add("Часть окон на других рабочих столах недоступна") }
+        if !capture || switcher.captureFailed { _ = add("Превью недоступны") }
+        if hasAltTab { _ = add("Запущен AltTab — проверьте сочетания клавиш") }
+        menu.addItem(.separator())
+        _ = add("Доступ и управление…", #selector(showSetup))
+        _ = add(paused ? "Включить ⌘ Tab" : "Приостановить ⌘ Tab", #selector(togglePause))
+        let login = add("Запускать при входе", #selector(toggleLogin))
+        login.state = SMAppService.mainApp.status == .enabled ? .on : .off
+        if let updates {
+            menu.addItem(.separator())
+            let check = add("Проверить обновления…", #selector(SPUStandardUpdaterController.checkForUpdates(_:)))
+            check.target = updates
+            let automatic = add("Автоматически проверять обновления", #selector(toggleChecks))
+            automatic.state = updates.updater.automaticallyChecksForUpdates ? .on : .off
+        }
+        menu.addItem(.separator())
+        _ = add("Завершить Tabule", #selector(quit))
+    }
+
+    @objc private func showSetup() {
+        setup.makeKeyAndOrderFront(nil)
+        NSApp.activate()
+        sync()
+    }
+
+    @objc private func togglePause() {
+        paused.toggle()
+        sync()
+        if !paused && !switcher.enabled { showSetup() }
+    }
+
+    private func resume() {
+        paused = false
+        sync()
+        if switcher.enabled {
+            if hasAltTab { UserDefaults.standard.set(true, forKey: "sawConflict") }
+            setup.orderOut(nil)
+        }
+    }
+
+    private func requestAX() {
+        _ = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
+        openPrivacy("Accessibility")
+    }
+
+    private func requestScreen() {
+        if !CGRequestScreenCaptureAccess() { openPrivacy("ScreenCapture") }
+        sync()
+    }
+
+    private func openPrivacy(_ page: String) {
+        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_" + page) {
+            NSWorkspace.shared.open(url)
+        }
+    }
+
+    @objc private func toggleLogin() {
+        do {
+            let service = SMAppService.mainApp
+            if service.status == .enabled { try service.unregister() }
+            else if service.status == .requiresApproval { SMAppService.openSystemSettingsLoginItems() }
+            else { try service.register() }
+        } catch {
+            let alert = NSAlert(error: error)
+            alert.informativeText += "\nПоместите Tabule.app в «Программы» и повторите попытку."
+            alert.runModal()
+        }
+        sync()
+    }
+
+    @objc private func toggleChecks() {
+        guard let updater = updates?.updater else { return }
+        updater.automaticallyChecksForUpdates.toggle()
+    }
+
+    @objc private func quit() { NSApp.terminate(nil) }
+}

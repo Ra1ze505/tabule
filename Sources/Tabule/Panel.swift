@@ -1,0 +1,163 @@
+import AppKit
+import TabuleCore
+
+@MainActor
+struct Card {
+    let info: WindowInfo
+    let icon: NSImage?
+    var preview: NSImage?
+}
+
+final class CardCanvas: NSView {
+    override var isFlipped: Bool { true }
+    var cards = [Card]()
+    var grid = Grid(sizes: [], screen: CGSize(width: 1440, height: 900))
+    var selected = 0
+    var offset: CGFloat = 0
+    var solid = false
+    var corner: CGFloat { min(48, grid.inset * 1.65) }
+
+    func select(_ index: Int) {
+        selected = index
+        offset = grid.scrollOffset(for: index, current: offset)
+        needsDisplay = true
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        let surface = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.6, dy: 0.6),
+                                   xRadius: corner, yRadius: corner)
+        NSGraphicsContext.saveGraphicsState()
+        surface.addClip()
+        NSColor(calibratedWhite: 0.09, alpha: solid ? 0.98 : 0.62).setFill()
+        surface.fill()
+        for (i, card) in cards.enumerated() {
+            let frame = grid.frames[i].offsetBy(dx: 0, dy: -offset)
+            if frame.intersects(dirtyRect) { drawCard(card, frame: frame, highlighted: i == selected) }
+        }
+        NSGraphicsContext.restoreGraphicsState()
+        NSColor.white.withAlphaComponent(0.31).setStroke()
+        surface.lineWidth = 0.8
+        surface.stroke()
+    }
+
+    private func image(_ image: NSImage?, inside rect: CGRect, opacity: CGFloat = 1) {
+        guard let image, image.size.width > 0, image.size.height > 0 else { return }
+        let scale = min(rect.width / image.size.width, rect.height / image.size.height)
+        let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
+        let target = CGRect(x: round(rect.midX - size.width / 2), y: round(rect.midY - size.height / 2),
+                            width: round(size.width), height: round(size.height))
+        image.draw(in: target, from: .zero, operation: .sourceOver, fraction: opacity,
+                   respectFlipped: true, hints: [.interpolation: NSImageInterpolation.high.rawValue])
+    }
+
+    private func drawCard(_ card: Card, frame: CGRect, highlighted: Bool) {
+        if highlighted {
+            let path = NSBezierPath(roundedRect: frame.insetBy(dx: 1.5, dy: 1.5), xRadius: 16, yRadius: 16)
+            NSColor(srgbRed: 0.18, green: 0.47, blue: 1, alpha: 0.20).setFill()
+            path.fill()
+            NSColor(srgbRed: 0.19, green: 0.47, blue: 0.98, alpha: 1).setStroke()
+            path.lineWidth = 3
+            path.stroke()
+        }
+        let x = frame.minX + 12, y = frame.minY + 12
+        let headerIcon = CGRect(x: x, y: y, width: 25, height: 25)
+        image(card.icon, inside: headerIcon.insetBy(dx: -2.5, dy: -2.5))
+        let state = card.info.minimized ? "minus.circle.fill" : card.info.hidden ? "eye.slash.fill" : nil
+        let titleWidth = frame.width - 54 - (state == nil ? 0 : 19)
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.lineBreakMode = .byTruncatingTail
+        let attributes: [NSAttributedString.Key: Any] = [
+            .font: NSFont.systemFont(ofSize: 14, weight: .semibold),
+            .foregroundColor: NSColor.white.withAlphaComponent(0.88),
+            .paragraphStyle: paragraph
+        ]
+        let line = card.info.title.components(separatedBy: .newlines).joined(separator: " ")
+        (line as NSString).draw(in: CGRect(x: x + 30, y: y + 4, width: titleWidth, height: 19),
+                                withAttributes: attributes)
+        if let state, let badge = NSImage(systemSymbolName: state, accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(hierarchicalColor: .white)) {
+            image(badge, inside: CGRect(x: frame.maxX - 28, y: y + 5, width: 16, height: 16), opacity: 0.8)
+        }
+
+        let preview = CGRect(x: x, y: y + 31, width: frame.width - 24, height: grid.previewHeight)
+        if let thumbnail = card.preview {
+            NSGraphicsContext.saveGraphicsState()
+            let shadow = NSShadow()
+            shadow.shadowBlurRadius = 6
+            shadow.shadowOffset = NSSize(width: 0, height: -1)
+            shadow.shadowColor = .black.withAlphaComponent(0.55)
+            shadow.set()
+            image(thumbnail, inside: preview, opacity: card.info.minimized || card.info.hidden ? 0.8 : 1)
+            NSGraphicsContext.restoreGraphicsState()
+        } else {
+            // App icons are only placeholders for real windows whose images aren't available.
+            let side = min(preview.width, preview.height) * 0.78
+            image(card.icon, inside: CGRect(x: preview.midX - side / 2, y: preview.midY - side / 2,
+                                            width: side, height: side))
+        }
+    }
+}
+
+@MainActor
+final class SwitchPanel {
+    let canvas = CardCanvas()
+    private let window: NSPanel
+    private let backdrop = NSVisualEffectView()
+    private var screen: NSScreen?
+
+    init() {
+        window = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],
+                         backing: .buffered, defer: true)
+        window.level = .popUpMenu
+        window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
+        window.hidesOnDeactivate = false
+        window.isOpaque = false
+        window.backgroundColor = .clear
+        window.hasShadow = true
+        window.isReleasedWhenClosed = false
+        window.ignoresMouseEvents = true
+        window.animationBehavior = .none
+        window.sharingType = .none
+        backdrop.appearance = NSAppearance(named: .darkAqua)
+        backdrop.material = .hudWindow
+        backdrop.blendingMode = .behindWindow
+        backdrop.state = .active
+        backdrop.wantsLayer = true
+        backdrop.layer?.masksToBounds = true
+        window.contentView = backdrop
+        backdrop.addSubview(canvas)
+        canvas.autoresizingMask = [.width, .height]
+    }
+
+    func show(_ cards: [Card], index: Int, newSession: Bool) {
+        if newSession || screen == nil {
+            screen = NSScreen.main ?? NSScreen.screens.first
+            canvas.offset = 0
+        }
+        guard let screen else { return }
+        let area = screen.frame
+        let grid = Grid(sizes: cards.map { $0.info.size }, screen: area.size)
+        let frame = CGRect(x: round(area.midX - grid.viewport.width / 2),
+                           y: round(area.midY - grid.viewport.height / 2),
+                           width: grid.viewport.width, height: grid.viewport.height)
+        canvas.cards = cards
+        canvas.grid = grid
+        backdrop.layer?.cornerRadius = canvas.corner
+        window.setFrame(frame, display: false)
+        canvas.frame = backdrop.bounds
+        canvas.select(index)
+        if !window.isVisible { window.orderFrontRegardless() }
+    }
+
+    func update(_ id: WindowKey, image: NSImage) {
+        guard let index = canvas.cards.firstIndex(where: { $0.info.id == id }) else { return }
+        canvas.cards[index].preview = image
+        canvas.setNeedsDisplay(canvas.grid.frames[index].offsetBy(dx: 0, dy: -canvas.offset))
+    }
+
+    func hide() {
+        window.orderOut(nil)
+        canvas.cards.removeAll()
+        screen = nil
+    }
+}

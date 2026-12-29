@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "https://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleName</key><string>Tabule</string>
+    <key>CFBundleDisplayName</key><string>Tabule</string>
+    <key>CFBundleDevelopmentRegion</key><string>ru</string>
+    <key>CFBundleExecutable</key><string>Tabule</string>
+    <key>CFBundleIdentifier</key><string>app.tabule.switcher</string>
+    <key>CFBundleIconFile</key><string>Tabule.icns</string>
+    <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+    <key>CFBundlePackageType</key><string>APPL</string>
+    <key>CFBundleShortVersionString</key><string>0.2.0</string>
+    <key>CFBundleVersion</key><string>5</string>
+    <key>SUPublicEDKey</key><string>X0cGglXG+CTcyI17qu2y/lTAO//0WA7N8vq5GrOUF34=</string>
+    <key>SURequireSignedFeed</key><true/>
+    <key>SURequireFeedBundleIdentifier</key><true/>
+    <key>SUVerifyUpdateBeforeExtraction</key><true/>
+    <key>SUEnableAutomaticChecks</key><true/>
+    <key>SUScheduledCheckInterval</key><integer>86400</integer>
+    <key>SUAutomaticallyUpdate</key><false/>
+    <key>SUEnableInstallerLauncherService</key><false/>
+    <key>SUEnableDownloaderService</key><false/>
+    <key>SUAllowsAutomaticUpdates</key><false/>
+    <key>SUEnableJavaScript</key><false/>
+    <key>SUSendProfileInfo</key><false/>
+    <key>LSMinimumSystemVersion</key><string>14.0</string>
+    <key>LSUIElement</key><true/>
+    <key>NSHighResolutionCapable</key><true/>
+    <key>NSPrincipalClass</key><string>NSApplication</string>
+    <key>NSAccessibilityUsageDescription</key>
+    <string>Tabule переключает окна по ⌘ Tab и управляет выбранным окном.</string>
+    <key>NSScreenCaptureUsageDescription</key>
+    <string>Tabule создаёт миниатюры открытых окон и хранит их только в памяти.</string>
+</dict>
+</plist>
