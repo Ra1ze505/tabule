@@ -25,12 +25,33 @@ final class CardCanvas: NSView {
     var grid = Grid(sizes: [], screen: CGSize(width: 1440, height: 900))
     var selected = 0
     var offset: CGFloat = 0
-    var solid = false
+    var solid = false { didSet { refreshAppearance() } }
+    private(set) lazy var palette = makePalette()
     var corner: CGFloat { min(48, grid.inset * 1.65) }
     var onPick: ((_ index: Int, _ commit: Bool) -> Void)?
     private var lastPointer: NSPoint?
     private var ignoreEventsBefore: TimeInterval = 0
     private var acceptsMomentum = false
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        refreshAppearance()
+    }
+
+    private func makePalette() -> PanelPalette {
+        let workspace = NSWorkspace.shared
+        return PanelPalette(appearance: effectiveAppearance,
+                            reduceTransparency: solid || workspace.accessibilityDisplayShouldReduceTransparency,
+                            increaseContrast: workspace.accessibilityDisplayShouldIncreaseContrast)
+    }
+
+    @objc func refreshAppearance() {
+        palette = makePalette()
+        if let backdrop = superview as? NSVisualEffectView, backdrop.material != palette.material {
+            backdrop.material = palette.material
+        }
+        needsDisplay = true
+    }
 
     func select(_ index: Int) {
         selected = index
@@ -80,7 +101,7 @@ final class CardCanvas: NSView {
                                    xRadius: corner, yRadius: corner)
         NSGraphicsContext.saveGraphicsState()
         surface.addClip()
-        NSColor(calibratedWhite: 0.09, alpha: solid ? 0.98 : 0.62).setFill()
+        palette.surface.setFill()
         surface.fill()
         if grid.size.height > grid.viewport.height {
             NSBezierPath(rect: bounds.insetBy(dx: 0, dy: grid.inset)).addClip()
@@ -90,7 +111,7 @@ final class CardCanvas: NSView {
             if frame.intersects(dirtyRect) { drawCard(card, frame: frame, highlighted: i == selected) }
         }
         NSGraphicsContext.restoreGraphicsState()
-        NSColor.white.withAlphaComponent(0.31).setStroke()
+        palette.border.setStroke()
         surface.lineWidth = 0.8
         surface.stroke()
     }
@@ -108,9 +129,9 @@ final class CardCanvas: NSView {
     private func drawCard(_ card: Card, frame: CGRect, highlighted: Bool) {
         if highlighted {
             let path = NSBezierPath(roundedRect: frame.insetBy(dx: 1.5, dy: 1.5), xRadius: 16, yRadius: 16)
-            NSColor(srgbRed: 0.18, green: 0.47, blue: 1, alpha: 0.20).setFill()
+            palette.selection.setFill()
             path.fill()
-            NSColor(srgbRed: 0.19, green: 0.47, blue: 0.98, alpha: 1).setStroke()
+            palette.outline.setStroke()
             path.lineWidth = 3
             path.stroke()
         }
@@ -125,7 +146,7 @@ final class CardCanvas: NSView {
         paragraph.lineBreakMode = .byTruncatingTail
         let attributes: [NSAttributedString.Key: Any] = [
             .font: NSFont.systemFont(ofSize: font, weight: .semibold),
-            .foregroundColor: NSColor.white.withAlphaComponent(0.88),
+            .foregroundColor: palette.foreground,
             .paragraphStyle: paragraph
         ]
         let line = card.info.title.components(separatedBy: .newlines).joined(separator: " ")
@@ -133,9 +154,11 @@ final class CardCanvas: NSView {
         let title = CGRect(x: headerIcon.maxX + 5, y: floor(headerIcon.midY - titleHeight / 2),
                            width: max(0, titleWidth), height: titleHeight)
         (line as NSString).draw(in: title, withAttributes: attributes)
-        if let state, let badge = NSImage(systemSymbolName: state, accessibilityDescription: nil)?
-            .withSymbolConfiguration(.init(hierarchicalColor: .white)) {
-            image(badge, inside: CGRect(x: frame.maxX - 28, y: headerIcon.midY - 8, width: 16, height: 16), opacity: 0.8)
+        if let state, let symbol = NSImage(systemSymbolName: state, accessibilityDescription: nil) {
+            let colors = card.info.minimized ? [palette.surface.withAlphaComponent(1), palette.foreground]
+                                             : [palette.foreground]
+            let badge = symbol.withSymbolConfiguration(.init(paletteColors: colors))
+            image(badge, inside: CGRect(x: frame.maxX - 28, y: headerIcon.midY - 8, width: 16, height: 16))
         }
 
         let preview = CGRect(x: x, y: headerIcon.maxY + 5, width: frame.width - 24, height: grid.previewHeight)
@@ -144,7 +167,7 @@ final class CardCanvas: NSView {
             let shadow = NSShadow()
             shadow.shadowBlurRadius = 6
             shadow.shadowOffset = NSSize(width: 0, height: -1)
-            shadow.shadowColor = .black.withAlphaComponent(0.55)
+            shadow.shadowColor = palette.shadow
             shadow.set()
             // A small window should not be enlarged just because its title needs more space.
             let bounds = preview.insetBy(dx: max(0, preview.width - card.info.size.width) / 2,
@@ -169,8 +192,9 @@ final class SwitchPanel {
     private var screen: NSScreen?
 
     init() {
+        // Deferred panels don't observe application appearance changes until first shown.
         window = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],
-                         backing: .buffered, defer: true)
+                         backing: .buffered, defer: false)
         window.level = .popUpMenu
         window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
         window.hidesOnDeactivate = false
@@ -182,8 +206,6 @@ final class SwitchPanel {
         window.acceptsMouseMovedEvents = true
         window.animationBehavior = .none
         window.sharingType = .none
-        backdrop.appearance = NSAppearance(named: .darkAqua)
-        backdrop.material = .hudWindow
         backdrop.blendingMode = .behindWindow
         backdrop.state = .active
         backdrop.wantsLayer = true
@@ -191,6 +213,10 @@ final class SwitchPanel {
         window.contentView = backdrop
         backdrop.addSubview(canvas)
         canvas.autoresizingMask = [.width, .height]
+        canvas.refreshAppearance()
+        NSWorkspace.shared.notificationCenter.addObserver(
+            canvas, selector: #selector(CardCanvas.refreshAppearance),
+            name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil)
         canvas.addTrackingArea(NSTrackingArea(rect: .zero, options: [.inVisibleRect, .activeAlways, .mouseMoved],
                                              owner: canvas, userInfo: nil))
     }

@@ -5,6 +5,7 @@ import TabuleCore
 extension Diagnostics {
     // Draw the real views offscreen. Never enumerate or capture user windows.
     static func render() {
+        AppTheme.current.apply()
         let canvas = CardCanvas()
         let examples = [
             ("Desert Trails", "com.apple.Safari", 296),
@@ -34,7 +35,6 @@ extension Diagnostics {
             return
         }
         let setup = WelcomeWindow(appIcon: icon)
-        setup.appearance = NSAppearance(named: .darkAqua)
         setup.update(ax: false, screen: false, active: false, conflict: false,
                      failure: false, previewsFailed: false, loginEnabled: false)
         setup.layoutIfNeeded()
