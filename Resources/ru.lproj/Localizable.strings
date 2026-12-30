@@ -1,0 +1,48 @@
+/* Menu bar and login settings */
+"Off" = "Выкл.";
+"Some windows on other desktops are unavailable" = "Часть окон на других рабочих столах недоступна";
+"Window previews unavailable" = "Превью окон недоступны";
+"AltTab is running. Check its keyboard shortcut." = "Запущен AltTab. Проверьте сочетание клавиш.";
+"Preview Size" = "Размер превью";
+"Theme" = "Тема";
+"System" = "Системная";
+"Light" = "Светлая";
+"Dark" = "Тёмная";
+"Permissions and Shortcuts…" = "Разрешения и сочетания клавиш…";
+"Resume ⌘ Tab" = "Включить ⌘ Tab";
+"Pause ⌘ Tab" = "Приостановить ⌘ Tab";
+"Open at Login" = "Запускать при входе";
+"Check for Updates…" = "Проверить обновления…";
+"Automatically Check for Updates" = "Автоматически проверять обновления";
+"Quit Tabule" = "Завершить Tabule";
+"Tabule couldn’t change your login settings." = "Не удалось изменить настройки автозапуска Tabule.";
+"Make sure Tabule is in the Applications folder, then try again." = "Убедитесь, что Tabule находится в папке «Программы», и повторите попытку.";
+
+/* Preview sizes */
+"Small" = "Маленький";
+"Medium" = "Средний";
+"Large" = "Большой";
+"Auto" = "Авто";
+
+/* Permissions and shortcuts */
+"Allow…" = "Разрешить…";
+"Settings…" = "Настройки…";
+"✓ Allowed" = "✓ Разрешено";
+"Switch between windows with ⌘ Tab" = "Переключение между окнами по ⌘ Tab";
+"Accessibility" = "Универсальный доступ";
+"Switch, close, and minimize windows with the keyboard." = "Переключение, закрытие и сворачивание окон.";
+"Screen Recording" = "Запись экрана";
+"Preview windows without saving images to disk." = "Для превью окон. Снимки не сохраняются на диск.";
+"Hold ⌘" = "Удерживайте ⌘";
+"Tab forward  ·  Shift back  ·  H J K L or arrow keys" = "Tab вперёд  ·  Shift назад  ·  H J K L или стрелки";
+"Actions" = "Действия";
+"W close  ·  M minimize  ·  Q quit app  ·  Esc cancel" = "W закрыть  ·  M свернуть  ·  Q выйти  ·  Esc отмена";
+"Try Again" = "Повторить";
+"Done" = "Готово";
+"Enable ⌘ Tab" = "Включить ⌘ Tab";
+"Tabule couldn’t enable ⌘ Tab. Check Accessibility in System Settings, then quit and reopen Tabule." = "Не удалось включить ⌘ Tab. Проверьте разрешение в разделе «Универсальный доступ» системных настроек и перезапустите Tabule.";
+"Click Settings… and turn on Tabule. If it’s already on, remove Tabule with −, then use + to add it back from Applications. Quit and reopen Tabule." = "Нажмите «Настройки…» и включите Tabule. Если доступ уже включён, удалите Tabule кнопкой «−» и добавьте заново из «Программ» кнопкой «+». Перезапустите Tabule.";
+"Click Allow… for each permission and follow the macOS prompts. Quit and reopen Tabule if macOS asks you to." = "Нажмите «Разрешить…» в каждом разделе и следуйте подсказкам macOS. Если система попросит, перезапустите Tabule.";
+"AltTab is running. If it also uses ⌘ Tab, quit AltTab or change its shortcut." = "Запущен AltTab. Если он тоже использует ⌘ Tab, завершите AltTab или измените сочетание клавиш в его настройках.";
+"Window previews are unavailable. Check Screen Recording in System Settings, then quit and reopen Tabule." = "Превью окон недоступны. Проверьте разрешение на запись экрана в системных настройках и перезапустите Tabule.";
+"Click a preview or release ⌘ to switch windows. Choose a preview size and theme from the Tabule menu in the menu bar." = "Чтобы перейти к окну, нажмите на превью или отпустите ⌘. Размер превью и тему можно изменить в меню Tabule в строке меню.";

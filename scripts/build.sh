@@ -32,6 +32,10 @@ ditto "${artifact[0]}/Sparkle.xcframework/macos-arm64_x86_64/Sparkle.framework" 
 install -m 644 "${artifact[0]}/LICENSE" "$contents/Resources/Sparkle-LICENSE.txt"
 install -m 644 LICENSE "$contents/Resources/LICENSE.txt"
 install -m 644 Resources/Info.plist "$contents/Info.plist"
+for localization in Resources/*.lproj; do
+    plutil -lint "$localization"/*.strings
+    ditto "$localization" "$contents/Resources/${localization##*/}"
+done
 if [[ -n "$repo" ]]; then
     plutil -insert SUFeedURL -string "https://github.com/$repo/releases/latest/download/appcast.xml" "$contents/Info.plist"
 fi

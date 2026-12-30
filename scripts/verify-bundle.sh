@@ -18,6 +18,9 @@ cmp "$main" "$dir/Tabule.app/Contents/MacOS/Tabule"
 test -x "$framework/Versions/B/Autoupdate"
 test -s "$app/Contents/Resources/Sparkle-LICENSE.txt"
 test -s "$app/Contents/Resources/LICENSE.txt"
+for file in Resources/*.lproj/*.strings; do
+    cmp "$file" "$app/Contents/$file"
+done
 for field in CFBundleIdentifier CFBundleShortVersionString CFBundleVersion SUPublicEDKey LSMinimumSystemVersion; do
     [[ "$(plutil -extract "$field" raw "$plist")" == "$(plutil -extract "$field" raw Resources/Info.plist)" ]]
 done

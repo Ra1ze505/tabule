@@ -6,10 +6,10 @@ public enum PreviewSize: Int, CaseIterable, Sendable {
 
     public var title: String {
         switch self {
-        case .small: "Small"
-        case .medium: "Medium"
-        case .large: "Large"
-        case .auto: "Auto"
+        case .small: String(localized: "Small")
+        case .medium: String(localized: "Medium")
+        case .large: String(localized: "Large")
+        case .auto: String(localized: "Auto")
         }
     }
 

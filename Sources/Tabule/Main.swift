@@ -112,29 +112,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             add(title).submenu = submenu
         }
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
-        _ = add("Tabule \(version)  ·  " + (switcher.enabled ? "⌘ Tab" : "Off"))
-        if !Spaces.supported { _ = add("Some windows on other desktops are unavailable") }
-        if screen != .allowed || switcher.captureFailed { _ = add("Window previews unavailable") }
-        if hasAltTab { _ = add("AltTab is running. Check its keyboard shortcut.") }
+        _ = add("Tabule \(version)  ·  " + (switcher.enabled ? "⌘ Tab" : String(localized: "Off")))
+        if !Spaces.supported { _ = add(String(localized: "Some windows on other desktops are unavailable")) }
+        if screen != .allowed || switcher.captureFailed { _ = add(String(localized: "Window previews unavailable")) }
+        if hasAltTab { _ = add(String(localized: "AltTab is running. Check its keyboard shortcut.")) }
         menu.addItem(.separator())
-        choices("Preview Size", PreviewSize.allCases.map { ($0.title, $0) },
+        choices(String(localized: "Preview Size"), PreviewSize.allCases.map { ($0.title, $0) },
                 current: switcher.previewSize, action: #selector(changePreviewSize(_:)))
-        choices("Theme", [("System", .system), ("Light", .light), ("Dark", .dark)],
-                current: AppTheme.current, action: #selector(changeTheme(_:)))
+        choices(String(localized: "Theme"), [
+            (String(localized: "System"), .system),
+            (String(localized: "Light"), .light),
+            (String(localized: "Dark"), .dark)
+        ], current: AppTheme.current, action: #selector(changeTheme(_:)))
         menu.addItem(.separator())
-        _ = add("Permissions and Shortcuts…", #selector(showSetup))
-        _ = add(paused ? "Resume ⌘ Tab" : "Pause ⌘ Tab", #selector(togglePause))
-        let login = add("Open at Login", #selector(toggleLogin))
+        _ = add(String(localized: "Permissions and Shortcuts…"), #selector(showSetup))
+        _ = add(paused ? String(localized: "Resume ⌘ Tab") : String(localized: "Pause ⌘ Tab"), #selector(togglePause))
+        let login = add(String(localized: "Open at Login"), #selector(toggleLogin))
         login.state = SMAppService.mainApp.status == .enabled ? .on : .off
         if let updates {
             menu.addItem(.separator())
-            let check = add("Check for Updates…", #selector(SPUStandardUpdaterController.checkForUpdates(_:)))
+            let check = add(String(localized: "Check for Updates…"), #selector(SPUStandardUpdaterController.checkForUpdates(_:)))
             check.target = updates
-            let automatic = add("Automatically Check for Updates", #selector(toggleChecks))
+            let automatic = add(String(localized: "Automatically Check for Updates"), #selector(toggleChecks))
             automatic.state = updates.updater.automaticallyChecksForUpdates ? .on : .off
         }
         menu.addItem(.separator())
-        _ = add("Quit Tabule", #selector(quit))
+        _ = add(String(localized: "Quit Tabule"), #selector(quit))
     }
 
     @objc private func changePreviewSize(_ item: NSMenuItem) {
@@ -204,8 +207,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             else { try service.register() }
         } catch {
             let alert = NSAlert()
-            alert.messageText = "Tabule couldn’t change your login settings."
-            alert.informativeText = "Make sure Tabule is in the Applications folder, then try again."
+            alert.messageText = String(localized: "Tabule couldn’t change your login settings.")
+            alert.informativeText = String(localized: "Make sure Tabule is in the Applications folder, then try again.")
             alert.runModal()
         }
         sync()

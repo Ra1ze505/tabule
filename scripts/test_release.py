@@ -1,4 +1,6 @@
+import json
 import os
+import re
 import subprocess
 import unittest
 from unittest.mock import patch
@@ -10,6 +12,28 @@ import release
 class ReleaseTests(unittest.TestCase):
     def setUp(self):
         self.info = release.metadata()
+
+    def test_localizations(self):
+        def strings(language, table):
+            path = release.ROOT / "Resources" / f"{language}.lproj" / f"{table}.strings"
+            return json.loads(subprocess.check_output(["plutil", "-convert", "json", "-o", "-", path]))
+
+        # English source strings double as the lookup keys and fallback text.
+        self.assertEqual(self.info["CFBundleDevelopmentRegion"], "en")
+        localized = strings("ru", "Localizable")
+        keys = set()
+        for source in (release.ROOT / "Sources").rglob("*.swift"):
+            keys.update(re.findall(r'String\(localized:\s*"([^"]+)"', source.read_text()))
+        self.assertIn("Check for Updates…", keys)
+        self.assertEqual(keys, set(localized))
+        self.assertTrue(all(value.strip() for value in localized.values()))
+
+        english = strings("en", "InfoPlist")
+        russian = strings("ru", "InfoPlist")
+        for key in ("NSAccessibilityUsageDescription", "NSScreenCaptureUsageDescription"):
+            self.assertEqual(english[key], self.info[key])
+            self.assertTrue(russian[key].strip())
+            self.assertNotEqual(russian[key], english[key])
 
     def test_require_matching_stable_tag(self):
         for value in (self.info["CFBundleShortVersionString"], "v0.2.0-beta.1", "v1", "v01.2.3", "v9.9.9;exit"):
